@@ -13,13 +13,13 @@
     <string name="price_monthly" translatable="false">Rp25.000</string>
     <string name="price_lifetime" translatable="false">Rp99.000</string>
 
-    <!-- Rekening tujuan transfer. Kosongkan pay_account untuk menyembunyikan. -->
-    <string name="pay_bank" translatable="false"></string>
-    <string name="pay_account" translatable="false"></string>
-    <string name="pay_holder" translatable="false"></string>
+    <!-- Rekening / e-wallet tujuan pembayaran. Kosongkan pay_account untuk menyembunyikan. -->
+    <string name="pay_bank" translatable="false">DANA</string>
+    <string name="pay_account" translatable="false">085173141079</string>
+    <string name="pay_holder" translatable="false">Choirul Rizal</string>
 
     <!-- Nomor WhatsApp admin, format internasional tanpa + (contoh 6281234567890). -->
-    <string name="admin_whatsapp" translatable="false"></string>
+    <string name="admin_whatsapp" translatable="false">6285173141079</string>
 
     <!-- Kunci publik lisensi (dibuat dengan tools/generator-lisensi.html). -->
     <string name="license_public_key" translatable="false">MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEx514mHClrM2K1mV12oN7nac0yn7p4DHUN9axM63My+a1pibSQePOJuXiv3yOBbDzNgqGttBWLjuVJCi1HPO/4g==</string>

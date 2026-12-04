@@ -70,7 +70,7 @@
     <string name="plan_lifetime_period">sekali bayar, selamanya</string>
     <string name="tag_best">HEMAT</string>
 
-    <string name="step1">1. Transfer %1$s ke rekening berikut:</string>
+    <string name="step1">1. Kirim %1$s ke:</string>
     <string name="step1_contact">1. Hubungi admin untuk cara pembayaran paket %1$s.</string>
     <string name="step2">2. Kirim bukti transfer beserta kode perangkat ini:</string>
     <string name="step3">3. Masukkan kode lisensi yang kamu terima:</string>
