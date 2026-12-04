@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generator Lisensi · Ruang Akun</title>
+<style>
+  :root { --bg:#0b1220; --surface:#141d2e; --stroke:#2a3854; --text:#e6edf7; --muted:#93a3bc; --accent:#2dd4bf; --on-accent:#04201d; --danger:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; }
+  section { background: var(--surface); border:1px solid var(--stroke); border-radius: 16px; padding: 18px; margin-bottom: 16px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  label { display:block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input, textarea, select { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--stroke); border-radius:10px; padding:10px 12px; font: inherit; }
+  textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; min-height: 90px; resize: vertical; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display:flex; gap: 12px; flex-wrap: wrap; }
+  .row > div { flex: 1 1 180px; }
+  button { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 999px; padding: 11px 20px; font-weight: 700; font-size: 15px; cursor: pointer; margin-top: 14px; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--stroke); }
+  button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  .out { margin-top: 14px; }
+  .err { color: var(--danger); margin-top: 10px; min-height: 1em; }
+  .note { color: var(--muted); font-size: 13px; }
+  .check { display:flex; align-items:center; gap:8px; margin-top:10px; color: var(--muted); font-size: 13px; }
+  .check input { width:auto; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Generator Lisensi Ruang Akun</h1>
+  <p class="lead">Buka file ini di Chrome (laptop atau HP). Semua proses terjadi di perangkat ini; tidak ada yang dikirim ke internet.</p>
+
+  <section>
+    <h2>1. Kunci rahasia penjual</h2>
+    <label for="priv">Kunci rahasia (isi file <code>kunci-lisensi-RAHASIA.json</code>)</label>
+    <textarea id="priv" spellcheck="false" placeholder='{"kty":"EC","crv":"P-256",...}'></textarea>
+    <div class="check"><input type="checkbox" id="remember"><label for="remember" style="margin:0">Ingat kunci di browser ini</label></div>
+    <p class="note">Jangan bagikan kunci rahasia ke siapa pun: siapa pun yang memegangnya bisa membuat lisensi.</p>
+  </section>
+
+  <section>
+    <h2>2. Buat kode lisensi</h2>
+    <label for="device">Kode perangkat pembeli</label>
+    <input id="device" placeholder="contoh: 7K2Q-9MXD-4TRA" autocomplete="off" spellcheck="false">
+    <div class="row">
+      <div>
+        <label for="plan">Paket</label>
+        <select id="plan">
+          <option value="M">Bulanan (30 hari)</option>
+          <option value="L">Lifetime</option>
+        </select>
+      </div>
+      <div id="startWrap">
+        <label for="start">Mulai berlaku</label>
+        <input id="start" type="date">
+      </div>
+    </div>
+    <p class="note" id="expiryNote"></p>
+    <p class="note">Perpanjangan sebelum habis: isi "Mulai berlaku" dengan tanggal berakhir paket sebelumnya.</p>
+    <button id="gen">Buat kode</button>
+    <div class="err" id="err" role="alert"></div>
+    <div class="out" id="out" hidden>
+      <label for="code">Kode lisensi</label>
+      <textarea id="code" readonly></textarea>
+      <label for="msg">Pesan siap kirim (WhatsApp)</label>
+      <textarea id="msg" readonly></textarea>
+      <button id="copyMsg">Salin pesan</button>
+      <button id="copyCode" class="ghost">Salin kode saja</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Buat pasangan kunci baru</h2>
+    <p class="note">Hanya sekali di awal. Kunci publik dimasukkan ke <code>app/src/main/res/values/config.xml</code> (license_public_key), lalu aplikasi di-build ulang. Lisensi yang dibuat dengan kunci lama tidak berlaku lagi di APK baru.</p>
+    <button id="newKey" class="ghost">Buat pasangan kunci</button>
+    <div id="keyOut" hidden>
+      <label for="pub">Kunci publik (untuk config.xml)</label>
+      <textarea id="pub" readonly></textarea>
+      <label for="newPriv">Kunci rahasia (simpan baik-baik)</label>
+      <textarea id="newPriv" readonly></textarea>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const ALG = { name: "ECDSA", namedCurve: "P-256" };
+const STORE = "ruang-akun-private-key";
+
+function b64url(bytes) {
+  let s = ""; bytes.forEach((b) => (s += String.fromCharCode(b)));
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64(bytes) { let s = ""; bytes.forEach((b) => (s += String.fromCharCode(b))); return btoa(s); }
+function ymd(d) { return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+function fromInput(v) { const [y, m, d] = v.split("-").map(Number); return new Date(y, m - 1, d); }
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function pretty(d) { return d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }); }
+function normDevice(s) { return (s.toUpperCase().replace(/[^A-Z0-9]/g, "").match(/.{1,4}/g) || []).join("-"); }
+
+const today = new Date();
+$("start").value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+const saved = localStorage.getItem(STORE);
+if (saved) { $("priv").value = saved; $("remember").checked = true; }
+
+function updatePlan() {
+  const monthly = $("plan").value === "M";
+  $("startWrap").hidden = !monthly;
+  $("expiryNote").textContent = monthly && $("start").value
+    ? `Berlaku sampai ${pretty(addDays(fromInput($("start").value), 30))}.` : "Berlaku selamanya di perangkat tersebut.";
+}
+$("plan").onchange = updatePlan; $("start").oninput = updatePlan; updatePlan();
+
+async function makeCode(privJwkText, deviceRaw, plan, startValue, now = new Date()) {
+  const jwk = JSON.parse(privJwkText);
+  const key = await crypto.subtle.importKey("jwk", jwk, ALG, false, ["sign"]);
+  const device = normDevice(deviceRaw);
+  if (!/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(device)) throw new Error("Kode perangkat harus 12 karakter, contoh 7K2Q-9MXD-4TRA.");
+  const expiryDate = plan === "M" ? addDays(fromInput(startValue), 30) : null;
+  const payload = `1|${device}|${plan}|${ymd(now)}|${expiryDate ? ymd(expiryDate) : 0}`;
+  const data = new TextEncoder().encode(payload);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, data));
+  return { code: `RA1-${b64url(data)}.${b64url(sig)}`, device, expiryDate };
+}
+window.makeCode = makeCode;
+
+$("gen").onclick = async () => {
+  $("err").textContent = ""; $("out").hidden = true;
+  const priv = $("priv").value.trim();
+  if (!priv) { $("err").textContent = "Isi kunci rahasia dulu."; return; }
+  if ($("remember").checked) localStorage.setItem(STORE, priv); else localStorage.removeItem(STORE);
+  try {
+    const plan = $("plan").value;
+    const { code, device, expiryDate } = await makeCode(priv, $("device").value, plan, $("start").value);
+    $("device").value = device;
+    $("code").value = code;
+    const paket = plan === "M" ? `Bulanan (berlaku s/d ${pretty(expiryDate)})` : "Lifetime";
+    $("msg").value = `Terima kasih! Pembayaran sudah diterima.\n\nPaket: ${paket}\nKode perangkat: ${device}\n\nKode lisensi Ruang Akun:\n${code}\n\nCara pakai: buka Ruang Akun, ketuk tulisan status di bawah judul, tempel kode di langkah 3, lalu ketuk "Aktifkan Premium".`;
+    $("out").hidden = false;
+  } catch (e) {
+    $("err").textContent = e instanceof SyntaxError ? "Kunci rahasia tidak terbaca (harus JSON)." : (e.message || "Gagal membuat kode. Periksa kunci rahasia.");
+  }
+};
+$("copyMsg").onclick = () => navigator.clipboard.writeText($("msg").value);
+$("copyCode").onclick = () => navigator.clipboard.writeText($("code").value);
+
+$("newKey").onclick = async () => {
+  const pair = await crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
+  $("pub").value = b64(new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey)));
+  $("newPriv").value = JSON.stringify(await crypto.subtle.exportKey("jwk", pair.privateKey));
+  $("keyOut").hidden = false;
+};
+</script>
+</body>
+</html>

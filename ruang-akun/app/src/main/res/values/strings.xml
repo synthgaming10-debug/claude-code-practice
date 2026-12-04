@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ruang Akun</string>
+    <string name="brand">Ruang Akun</string>
+    <string name="disclaimer">Aplikasi tidak resmi dan tidak berafiliasi dengan situs yang dibuka.</string>
+
+    <string name="home_desc">Halaman awal akun</string>
+    <string name="reload_desc">Muat ulang</string>
+    <string name="chip_add">+ Tambah</string>
+
+    <string name="badge_free">Gratis · %1$d/%2$d akun · Ketuk untuk upgrade</string>
+    <string name="badge_monthly">✓ Premium Bulanan · s/d %1$s</string>
+    <string name="badge_lifetime">✓ Premium Lifetime</string>
+    <string name="badge_expired">⚠ Premium habis · Ketuk untuk perpanjang</string>
+    <string name="badge_tampered">⚠ Tanggal HP tidak sesuai · Ketuk untuk info</string>
+
+    <string name="empty_title">Belum ada akun</string>
+    <string name="empty_text">Tambahkan akun pertamamu, pilih situsnya, lalu login seperti biasa. Tiap akun punya login sendiri.</string>
+    <string name="add_account_btn">+ Tambah akun</string>
+    <string name="choose_title">Pilih akun</string>
+    <string name="choose_text">Ketuk salah satu akun di atas.</string>
+    <string name="webview_title">Perbarui Android System WebView</string>
+    <string name="webview_text">Aplikasi ini butuh Android System WebView versi terbaru agar login tiap akun terpisah. Perbarui lewat Play Store lalu buka ulang aplikasi.</string>
+    <string name="webview_btn">Buka Play Store</string>
+
+    <string name="add_title">Tambah akun</string>
+    <string name="add_ok">Tambah</string>
+    <string name="field_name">Nama akun</string>
+    <string name="field_site">Situs</string>
+    <string name="site_custom">Situs lain (ketik URL)…</string>
+    <string name="default_name">Akun %1$d</string>
+    <string name="err_url">Alamat situs tidak valid.</string>
+
+    <string name="menu_rename">Ganti nama</string>
+    <string name="menu_site">Ganti situs</string>
+    <string name="menu_color">Ganti warna</string>
+    <string name="menu_desktop_on">Mode desktop: nyalakan</string>
+    <string name="menu_desktop_off">Mode desktop: matikan</string>
+    <string name="menu_move_left">Geser ke kiri</string>
+    <string name="menu_logout">Keluar (hapus login)</string>
+    <string name="menu_delete">Hapus akun</string>
+    <string name="rename_title">Ganti nama akun</string>
+    <string name="site_title">Ganti situs akun</string>
+    <string name="color_title">Pilih warna</string>
+    <string name="logout_title">Keluar dari "%1$s"?</string>
+    <string name="logout_msg">Cookie, login, dan data situs untuk akun ini akan dihapus. Akunnya tetap ada.</string>
+    <string name="delete_title">Hapus "%1$s"?</string>
+    <string name="delete_msg">Akun beserta login dan datanya di aplikasi ini akan dihapus.</string>
+    <string name="logout">Keluar</string>
+    <string name="delete">Hapus</string>
+    <string name="save">Simpan</string>
+    <string name="cancel">Batal</string>
+
+    <string name="free_limit">Versi gratis maksimal %1$d akun.</string>
+    <string name="free_locked">Versi gratis hanya bisa membuka %1$d akun pertama. "%2$s" terkunci.</string>
+
+    <string name="p_title_free">Buka akun tanpa batas</string>
+    <string name="p_title_monthly">Premium Bulanan aktif</string>
+    <string name="p_title_lifetime">Premium Lifetime aktif ✓</string>
+    <string name="p_title_renew">Perpanjang Premium</string>
+    <string name="p_sub_free">Versi gratis: %1$d akun. Premium: akun tanpa batas.</string>
+    <string name="p_sub_monthly">Berlaku sampai %1$s. Perpanjang atau upgrade ke Lifetime kapan saja.</string>
+    <string name="p_sub_lifetime">Terima kasih! Semua akun terbuka selamanya di HP ini.</string>
+    <string name="p_sub_expired">Premium habis sejak %1$s. Sekarang kembali ke versi gratis (%2$d akun pertama). Akun lain tetap tersimpan.</string>
+    <string name="p_sub_tampered">Jam/tanggal HP mundur dari sebelumnya. Perbaiki pengaturan tanggal otomatis, lalu buka ulang aplikasi.</string>
+
+    <string name="plan_monthly_name">Bulanan</string>
+    <string name="plan_monthly_period">/ 30 hari</string>
+    <string name="plan_lifetime_name">Lifetime</string>
+    <string name="plan_lifetime_period">sekali bayar, selamanya</string>
+    <string name="tag_best">HEMAT</string>
+
+    <string name="step1">1. Transfer %1$s ke rekening berikut:</string>
+    <string name="step1_contact">1. Hubungi admin untuk cara pembayaran paket %1$s.</string>
+    <string name="step2">2. Kirim bukti transfer beserta kode perangkat ini:</string>
+    <string name="step3">3. Masukkan kode lisensi yang kamu terima:</string>
+    <string name="holder">a.n. %1$s</string>
+    <string name="copy">Salin</string>
+    <string name="copied">Disalin</string>
+    <string name="wa_btn">Konfirmasi via WhatsApp</string>
+    <string name="wa_message">Halo, saya sudah transfer %1$s untuk paket %2$s Ruang Akun (Android).\nKode perangkat: %3$s\n(bukti transfer terlampir)</string>
+    <string name="license_hint">Tempel kode lisensi di sini</string>
+    <string name="activate">Aktifkan Premium</string>
+    <string name="close">Tutup</string>
+    <string name="device_code">Kode perangkat</string>
+    <string name="premium_toast">Premium aktif! 🎉</string>
+
+    <string name="err_format">Format kode lisensi tidak dikenali.</string>
+    <string name="err_invalid">Kode lisensi tidak valid.</string>
+    <string name="err_other_device">Kode lisensi ini untuk perangkat lain.</string>
+    <string name="err_expired_code">Kode lisensi ini sudah kedaluwarsa.</string>
+    <string name="err_lifetime_active">Paket Lifetime sudah aktif di perangkat ini.</string>
+    <string name="err_older">Kode ini lebih lama dari lisensi yang sedang aktif.</string>
+    <string name="err_tampered">Perbaiki tanggal HP terlebih dahulu.</string>
+
+    <string name="no_app_for_link">Tidak ada aplikasi untuk membuka tautan ini.</string>
+    <string name="download_started">Mengunduh %1$s…</string>
+    <string name="download_failed">Unduhan tidak bisa dimulai.</string>
+</resources>

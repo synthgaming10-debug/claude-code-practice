@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ================================================================
+  KONFIGURASI PENJUAL — ubah file ini lalu build ulang aplikasinya.
+  Kolom yang dikosongkan otomatis disembunyikan di layar Premium.
+  ================================================================
+-->
+<resources>
+    <!-- Jumlah akun yang bisa dibuka di versi gratis. -->
+    <integer name="free_limit">2</integer>
+
+    <!-- Harga paket (teks bebas, tampil apa adanya). -->
+    <string name="price_monthly" translatable="false">Rp25.000</string>
+    <string name="price_lifetime" translatable="false">Rp99.000</string>
+
+    <!-- Rekening tujuan transfer. Kosongkan pay_account untuk menyembunyikan. -->
+    <string name="pay_bank" translatable="false"></string>
+    <string name="pay_account" translatable="false"></string>
+    <string name="pay_holder" translatable="false"></string>
+
+    <!-- Nomor WhatsApp admin, format internasional tanpa + (contoh 6281234567890). -->
+    <string name="admin_whatsapp" translatable="false"></string>
+
+    <!-- Kunci publik lisensi (dibuat dengan tools/generator-lisensi.html). -->
+    <string name="license_public_key" translatable="false">MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEx514mHClrM2K1mV12oN7nac0yn7p4DHUN9axM63My+a1pibSQePOJuXiv3yOBbDzNgqGttBWLjuVJCi1HPO/4g==</string>
+
+    <!-- Garam kode perangkat. Jangan diubah setelah aplikasi dibagikan. -->
+    <string name="device_salt" translatable="false">ruang-akun|android|v1</string>
+</resources>
