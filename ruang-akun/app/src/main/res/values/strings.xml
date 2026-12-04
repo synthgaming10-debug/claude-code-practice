@@ -4,24 +4,58 @@
     <string name="brand">Ruang Akun</string>
     <string name="disclaimer">Aplikasi tidak resmi dan tidak berafiliasi dengan situs yang dibuka.</string>
 
+    <string name="tagline">Banyak akun, satu aplikasi.</string>
     <string name="home_desc">Halaman awal akun</string>
     <string name="reload_desc">Muat ulang</string>
-    <string name="chip_add">+ Tambah</string>
+    <string name="back_desc">Kembali ke daftar akun</string>
+    <string name="menu_desc">Menu</string>
+    <string name="clear_desc">Hapus pencarian</string>
+    <string name="more_desc">Pilihan akun</string>
+    <string name="fav_desc">Favorit</string>
+    <string name="add_to_group_desc">Tambah akun %1$s</string>
+    <string name="collapse_desc">Buka/tutup grup</string>
+    <string name="switch_desc">Pindah akun</string>
+    <string name="search_hint">Cari akun…</string>
 
-    <string name="badge_free">Gratis · %1$d/%2$d akun · Ketuk untuk upgrade</string>
-    <string name="badge_monthly">✓ Premium Bulanan · s/d %1$s</string>
-    <string name="badge_lifetime">✓ Premium Lifetime</string>
-    <string name="badge_expired">⚠ Premium habis · Ketuk untuk perpanjang</string>
-    <string name="badge_tampered">⚠ Tanggal HP tidak sesuai · Ketuk untuk info</string>
+    <string name="tab_all">Semua</string>
+    <string name="tab_fav">★ Favorit</string>
+    <string name="tab_ai">AI</string>
+    <string name="tab_social">Media Sosial</string>
+    <string name="tab_other">Lainnya</string>
+
+    <string name="status_free">Lisensi: Gratis · %1$d/%2$d akun</string>
+    <string name="status_monthly">Lisensi: Premium s/d %1$s</string>
+    <string name="status_lifetime">Lisensi: Premium Lifetime</string>
+    <string name="status_expired">Lisensi: Premium habis</string>
+    <string name="status_tampered">Lisensi: periksa tanggal HP</string>
+    <string name="upgrade">Upgrade</string>
+
+    <string name="group_count">%1$d akun</string>
+    <string name="open">BUKA</string>
+    <string name="locked_btn">Premium</string>
+    <string name="state_open">● Sedang terbuka</string>
+    <string name="state_locked">Terkunci (versi gratis)</string>
+    <string name="state_never">Belum pernah dibuka</string>
+    <string name="state_opened">Dibuka %1$s</string>
+    <string name="fab_add">Tambah akun</string>
+    <string name="no_results">Tidak ada akun yang cocok.</string>
+    <string name="no_results_fav">Belum ada favorit. Ketuk ☆ di kartu akun untuk menandainya.</string>
+    <string name="notice_expired_title">Premium sudah habis</string>
+    <string name="notice_expired_text">Sekarang hanya %1$d akun pertama yang bisa dibuka. Ketuk untuk perpanjang.</string>
+    <string name="notice_tampered_title">Tanggal HP tidak sesuai</string>
 
     <string name="empty_title">Belum ada akun</string>
     <string name="empty_text">Tambahkan akun pertamamu, pilih situsnya, lalu login seperti biasa. Tiap akun punya login sendiri.</string>
     <string name="add_account_btn">+ Tambah akun</string>
-    <string name="choose_title">Pilih akun</string>
-    <string name="choose_text">Ketuk salah satu akun di atas.</string>
     <string name="webview_title">Perbarui Android System WebView</string>
     <string name="webview_text">Aplikasi ini butuh Android System WebView versi terbaru agar login tiap akun terpisah. Perbarui lewat Play Store lalu buka ulang aplikasi.</string>
     <string name="webview_btn">Buka Play Store</string>
+
+    <string name="menu_premium">Premium &amp; lisensi</string>
+    <string name="menu_copy_device">Salin kode perangkat</string>
+    <string name="menu_about">Tentang aplikasi</string>
+    <string name="about_text">Versi %1$s\n\nTiap akun berjalan di profil terpisah, jadi cookie dan login tidak saling tercampur.\n\n%2$s</string>
+    <string name="switch_title">Pindah akun</string>
 
     <string name="add_title">Tambah akun</string>
     <string name="add_ok">Tambah</string>
@@ -36,7 +70,8 @@
     <string name="menu_color">Ganti warna</string>
     <string name="menu_desktop_on">Mode desktop: nyalakan</string>
     <string name="menu_desktop_off">Mode desktop: matikan</string>
-    <string name="menu_move_left">Geser ke kiri</string>
+    <string name="menu_fav_on">Tandai favorit</string>
+    <string name="menu_fav_off">Hapus dari favorit</string>
     <string name="menu_logout">Keluar (hapus login)</string>
     <string name="menu_delete">Hapus akun</string>
     <string name="rename_title">Ganti nama akun</string>

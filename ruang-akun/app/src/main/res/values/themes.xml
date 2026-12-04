@@ -1,18 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">@color/accent</item>
-        <item name="android:colorPrimaryDark">@color/bg</item>
+        <item name="android:colorPrimaryDark">@color/surface</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
-        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorSecondary">@color/text_muted</item>
         <item name="android:alertDialogTheme">@style/AppDialog</item>
     </style>
 
-    <style name="AppDialog" parent="android:Theme.Material.Dialog.Alert">
+    <style name="AppDialog" parent="android:Theme.Material.Light.Dialog.Alert">
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:colorPrimary">@color/accent</item>
         <item name="android:colorBackground">@color/surface</item>
@@ -20,7 +22,7 @@
         <item name="android:textColorSecondary">@color/text_muted</item>
     </style>
 
-    <style name="PremiumDialog" parent="android:Theme.Material.Dialog.NoActionBar">
+    <style name="PremiumDialog" parent="android:Theme.Material.Light.Dialog.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowMinWidthMajor">92%</item>

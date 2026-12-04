@@ -2,13 +2,22 @@
 
 Satu aplikasi untuk banyak akun. Tiap akun memakai **profil WebView terpisah**, jadi cookie dan login-nya tidak saling tercampur.
 
-APK siap pasang: [`rilis/RuangAkun-1.0.1.apk`](rilis/RuangAkun-1.0.1.apk). Butuh Android 8.0+ dan Android System WebView versi baru.
+APK siap pasang: [`rilis/RuangAkun-1.1.0.apk`](rilis/RuangAkun-1.1.0.apk). Butuh Android 8.0+ dan Android System WebView versi baru.
+
+## Tampilan
+
+<img src="docs/tampilan-beranda.png" width="280" alt="Layar daftar akun"> <img src="docs/tampilan-premium.png" width="280" alt="Layar Premium">
 
 ## Fitur
 
-- Deretan chip akun di atas layar; ketuk untuk pindah akun, tahan untuk membuka menu akun.
-- Tiap akun bisa membuka situs apa saja. Preset tersedia untuk Muse (muse.ai), Instagram, Facebook, Threads, WhatsApp Web, TikTok, X, YouTube, Gmail, Shopee, dan Tokopedia. Pilih "Situs lain" untuk mengetik URL sendiri.
-- Menu akun: ganti nama, ganti situs, ganti warna, mode desktop, geser urutan, keluar (hapus login saja), hapus akun.
+- **Layar daftar akun**: pencarian, tab kategori (Semua, Favorit, AI, Media Sosial, Lainnya), dan akun dikelompokkan per situs.
+  Tiap grup bisa dibuka/tutup dan punya tombol **+** untuk menambah akun di situs yang sama.
+- **Kartu akun**: tombol **BUKA**, bintang favorit, menu **⋯**, dan keterangan kapan terakhir dibuka.
+- **Layar browser**: tombol kembali ke daftar, nama akun (ketuk untuk pindah akun cepat), halaman awal, dan muat ulang.
+- Tiap akun bisa membuka situs apa saja: preset AI (Muse AI, Meta AI, ChatGPT, Gemini, Claude, Perplexity, Copilot),
+  media sosial (Instagram, Facebook, Threads, TikTok, X, YouTube, WhatsApp Web, Telegram Web), toko online, atau URL sendiri.
+- Menu akun: favorit, ganti nama, ganti situs, ganti warna, mode desktop, keluar (hapus login saja), hapus akun.
+- Maksimal 5 akun tetap terbuka di latar; yang paling lama tidak dipakai ditutup otomatis agar HP tidak berat.
 - Halaman terakhir tiap akun diingat. Unggah file, unduh file (dengan cookie akun), dan tautan `intent:`/`whatsapp:` didukung.
 - Versi gratis: 2 akun pertama terbuka. Premium Bulanan atau Lifetime membuka semua akun.
   Jika Premium Bulanan habis, aplikasi kembali ke versi gratis dan akun lain tetap tersimpan.
@@ -55,6 +64,8 @@ Butuh JDK 17+ dan Android SDK (platform 35). Salin `rahasia/keystore.properties`
 ```
 
 Tanpa `keystore.properties`, APK rilis ditandatangani dengan kunci debug.
+
+Pratinjau tampilan tanpa HP (Robolectric): `./gradlew testDebugUnitTest -Pscreenshots=1`, hasilnya di `app/build/screenshots/`.
 
 ---
 Aplikasi tidak resmi dan tidak berafiliasi dengan situs yang dibuka.

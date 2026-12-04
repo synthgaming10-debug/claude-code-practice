@@ -19,8 +19,8 @@ android {
         applicationId = "id.ruangakun.multi"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.1.0"
     }
 
     signingConfigs {
@@ -53,9 +53,18 @@ android {
     lint {
         abortOnError = false
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // ./gradlew testDebugUnitTest -Pscreenshots=1 → tangkapan layar ke app/build/screenshots
+            it.systemProperty("screenshots", project.findProperty("screenshots") ?: "")
+            it.systemProperty("screenshotDir", project.layout.buildDirectory.dir("screenshots").get().asFile.path)
+        }
+    }
 }
 
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

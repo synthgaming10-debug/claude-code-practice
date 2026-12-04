@@ -13,6 +13,8 @@ class Account(
     /** Dinaikkan saat "Keluar", supaya akun mendapat profil WebView baru yang bersih. */
     var generation: Int = 0,
     var lastUrl: String? = null,
+    var favorite: Boolean = false,
+    var lastOpened: Long = 0L,
 ) {
     val profileName get() = "akun-$id-$generation"
 }
@@ -33,11 +35,13 @@ class AccountStore(ctx: Context) {
             accounts += Account(
                 id = o.getString("id"),
                 name = o.getString("name"),
-                color = o.getInt("color"),
+                color = migrateColor(o.getInt("color")),
                 homeUrl = o.getString("url"),
                 desktop = o.optBoolean("desktop", false),
                 generation = o.optInt("gen", 0),
                 lastUrl = o.optString("last").ifEmpty { null },
+                favorite = o.optBoolean("fav", false),
+                lastOpened = o.optLong("opened", 0L),
             )
         }
         activeId = prefs.getString("active", null)
@@ -49,7 +53,7 @@ class AccountStore(ctx: Context) {
             arr.put(JSONObject().apply {
                 put("id", it.id); put("name", it.name); put("color", it.color)
                 put("url", it.homeUrl); put("desktop", it.desktop); put("gen", it.generation)
-                put("last", it.lastUrl ?: "")
+                put("last", it.lastUrl ?: ""); put("fav", it.favorite); put("opened", it.lastOpened)
             })
         }
         prefs.edit().putString("list", arr.toString()).putString("active", activeId).apply()
@@ -67,10 +71,9 @@ class AccountStore(ctx: Context) {
 
     fun remove(acc: Account) { accounts.remove(acc); if (activeId == acc.id) activeId = null; save() }
 
-    fun moveLeft(acc: Account) {
-        val i = accounts.indexOf(acc)
-        if (i > 0) { accounts.removeAt(i); accounts.add(i - 1, acc); save() }
-    }
+    var collapsedGroups: Set<String>
+        get() = prefs.getStringSet("collapsed", emptySet())!!
+        set(v) { prefs.edit().putStringSet("collapsed", v).apply() }
 
     // Profil WebView yang gagal dihapus (masih dipakai) dicoba lagi saat aplikasi dibuka.
     fun pendingProfileDeletes(): MutableSet<String> =
@@ -79,9 +82,21 @@ class AccountStore(ctx: Context) {
     fun setPendingProfileDeletes(s: Set<String>) { prefs.edit().putStringSet("pending_delete", s).apply() }
 
     companion object {
+        /** Warna tegas yang terbaca jelas di atas latar putih. */
         val PALETTE = intArrayOf(
+            0xFF0D9488.toInt(), 0xFF0284C7.toInt(), 0xFF7C3AED.toInt(), 0xFFDB2777.toInt(),
+            0xFFD97706.toInt(), 0xFF16A34A.toInt(), 0xFFEA580C.toInt(), 0xFFE11D48.toInt(),
+        )
+
+        // Palet versi 1.0.x (tema gelap) dipetakan ke palet baru.
+        private val OLD_PALETTE = intArrayOf(
             0xFF2DD4BF.toInt(), 0xFF38BDF8.toInt(), 0xFFA78BFA.toInt(), 0xFFF472B6.toInt(),
             0xFFFBBF24.toInt(), 0xFFA3E635.toInt(), 0xFFFB923C.toInt(), 0xFFFB7185.toInt(),
         )
+
+        private fun migrateColor(c: Int): Int {
+            val i = OLD_PALETTE.indexOf(c)
+            return if (i >= 0) PALETTE[i] else c
+        }
     }
 }

@@ -5,22 +5,31 @@ import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
 import android.text.InputType
+import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -33,9 +42,10 @@ import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
-import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -46,6 +56,11 @@ import androidx.webkit.WebViewFeature
 
 class MainActivity : Activity() {
 
+    private enum class Tab(val label: Int) {
+        ALL(R.string.tab_all), FAVORITE(R.string.tab_fav), AI(R.string.tab_ai),
+        SOCIAL(R.string.tab_social), OTHER(R.string.tab_other)
+    }
+
     private lateinit var store: AccountStore
     lateinit var license: LicenseManager
         private set
@@ -54,25 +69,41 @@ class MainActivity : Activity() {
 
     private val webViews = HashMap<String, WebView>()
     private var multiProfile = false
+    /** Akun yang sedang tampil di layar browser; null = layar daftar akun. */
+    private var currentId: String? = null
 
-    private lateinit var chipRow: LinearLayout
-    private lateinit var badge: TextView
+    private lateinit var root: FrameLayout
+
+    // Layar daftar akun
+    private lateinit var homeScreen: FrameLayout
+    private lateinit var homeList: LinearLayout
+    private lateinit var statusLine: TextView
+    private lateinit var searchField: EditText
+    private lateinit var clearButton: ImageView
+    private lateinit var tabRow: LinearLayout
+    private var tab = Tab.ALL
+    private var query = ""
+
+    // Layar browser
+    private lateinit var browserScreen: LinearLayout
+    private lateinit var barAvatar: TextView
+    private lateinit var barTitle: TextView
+    private lateinit var barSubtitle: TextView
     private lateinit var progress: ProgressBar
-    private lateinit var container: FrameLayout
-    private lateinit var overlay: LinearLayout
-    private lateinit var overlayIcon: TextView
-    private lateinit var overlayTitle: TextView
-    private lateinit var overlayText: TextView
-    private lateinit var overlayButton: TextView
+    private lateinit var webContainer: FrameLayout
 
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var premiumDialog: PremiumDialog? = null
     private val handler = Handler(Looper.getMainLooper())
     private val hourlyCheck = object : Runnable {
         override fun run() {
-            if (multiProfile) refreshLicense()
+            refreshLicense()
             handler.postDelayed(this, HOUR)
         }
+    }
+
+    private val versionName by lazy {
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
     }
 
     // ---------------------------------------------------------------- lifecycle
@@ -82,39 +113,37 @@ class MainActivity : Activity() {
         store = AccountStore(this)
         license = LicenseManager(this)
         status = license.status()
-        setContentView(buildLayout())
+        multiProfile = previewMultiProfile ?: WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+        root = FrameLayout(this)
+        homeScreen = buildHome()
+        browserScreen = buildBrowser()
+        root.addView(homeScreen, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(browserScreen, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        setContentView(root)
+        setupWindow()
 
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT
             ) { handleBack() }
         }
-
-        multiProfile = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-        if (!multiProfile) {
-            renderChips()
-            showOverlay("⚠️", getString(R.string.webview_title), getString(R.string.webview_text),
-                getString(R.string.webview_btn)) {
-                openExternal("market://details?id=com.google.android.webview")
-            }
-            return
-        }
-        cleanupPendingProfiles()
-        openFirstAvailable()
+        if (multiProfile && previewMultiProfile == null) cleanupPendingProfiles()
+        showHome()
     }
 
     override fun onResume() {
         super.onResume()
         handler.removeCallbacks(hourlyCheck)
         handler.postDelayed(hourlyCheck, HOUR)
-        if (multiProfile) refreshLicense()
+        refreshLicense()
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(hourlyCheck)
-        if (!multiProfile) return
         store.save()
+        if (!multiProfile) return
         for (acc in store.accounts) {
             if (!webViews.containsKey(acc.id)) continue
             runCatching { ProfileStore.getInstance().getProfile(acc.profileName)?.cookieManager?.flush() }
@@ -131,8 +160,13 @@ class MainActivity : Activity() {
     override fun onBackPressed() = handleBack()
 
     private fun handleBack() {
-        val wv = activeWebView()
-        if (wv != null && wv.visibility == View.VISIBLE && wv.canGoBack()) wv.goBack() else moveTaskToBack(true)
+        val wv = currentId?.let { webViews[it] }
+        when {
+            wv != null && wv.canGoBack() -> wv.goBack()
+            currentId != null -> showHome()
+            query.isNotEmpty() -> searchField.setText("")
+            else -> moveTaskToBack(true)
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -144,87 +178,14 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---------------------------------------------------------------- layout
-
-    fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    fun color(id: Int) = getColor(id)
-
-    private fun buildLayout(): View {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(color(R.color.bg))
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(10), dp(8), dp(4))
-        }
-        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(TextView(this).apply {
-            text = getString(R.string.brand)
-            setTextColor(color(R.color.text))
-            textSize = 18f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        badge = TextView(this).apply {
-            textSize = 12f
-            setPadding(0, dp(2), 0, dp(2))
-            setOnClickListener { showPremium(null) }
-        }
-        titles.addView(badge)
-        header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        header.addView(iconButton(R.drawable.ic_home, R.string.home_desc) { goHome() })
-        header.addView(iconButton(R.drawable.ic_reload, R.string.reload_desc) { activeWebView()?.reload() })
-        root.addView(header)
-
-        chipRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(12), dp(6), dp(12), dp(8))
-        }
-        root.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(chipRow)
-        })
-
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            progressTintList = android.content.res.ColorStateList.valueOf(color(R.color.accent))
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(color(R.color.bg))
-            visibility = View.INVISIBLE
-        }
-        root.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, dp(3)))
-
-        container = FrameLayout(this)
-        overlay = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(32), dp(32), dp(32), dp(32))
-            setBackgroundColor(color(R.color.bg))
-            isClickable = true
-        }
-        overlayIcon = TextView(this).apply { textSize = 44f; gravity = Gravity.CENTER }
-        overlayTitle = TextView(this).apply {
-            textSize = 20f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-            setTextColor(color(R.color.text)); setPadding(0, dp(12), 0, dp(6))
-        }
-        overlayText = TextView(this).apply {
-            textSize = 14f; gravity = Gravity.CENTER; setTextColor(color(R.color.text_muted))
-            setLineSpacing(0f, 1.2f)
-        }
-        overlayButton = primaryButton("")
-        overlay.addView(overlayIcon)
-        overlay.addView(overlayTitle)
-        overlay.addView(overlayText)
-        overlay.addView(overlayButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-            topMargin = dp(20)
-        })
-        container.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        root.addView(container, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-
+    private fun setupWindow() {
         // Android 15 menggambar sampai tepi layar: beri jarak untuk status bar, navigasi & keyboard.
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
+            window.insetsController?.setSystemBarsAppearance(
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+            )
             root.setOnApplyWindowInsetsListener { v, insets ->
                 val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
                 v.setPadding(i.left, i.top, i.right, i.bottom)
@@ -233,17 +194,63 @@ class MainActivity : Activity() {
         } else {
             root.fitsSystemWindows = true
         }
-        return root
     }
 
-    private fun iconButton(icon: Int, desc: Int, onClick: () -> Unit) = ImageButton(this).apply {
-        setImageResource(icon)
-        contentDescription = getString(desc)
-        val ta = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless))
-        background = ta.getDrawable(0); ta.recycle()
-        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-        setOnClickListener { onClick() }
+    // ---------------------------------------------------------------- UI helpers
+
+    fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    fun color(id: Int) = getColor(id)
+
+    private fun rounded(fill: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat()
+        setColor(fill)
+        if (stroke != null) setStroke(dp(1), stroke)
     }
+
+    private fun ripple(content: Drawable, radius: Int): Drawable =
+        RippleDrawable(ColorStateList.valueOf(0x1F0F766E), content, rounded(Color.BLACK, radius))
+
+    private fun text(s: CharSequence, size: Float, colorRes: Int, bold: Boolean = false) = TextView(this).apply {
+        text = s
+        textSize = size
+        setTextColor(color(colorRes))
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+        includeFontPadding = false
+    }
+
+    private fun icon(res: Int, tint: Int, sizeDp: Int, desc: Int?, pad: Int = 10, onClick: (() -> Unit)? = null) =
+        ImageView(this).apply {
+            setImageResource(res)
+            imageTintList = ColorStateList.valueOf(tint)
+            setPadding(dp(pad), dp(pad), dp(pad), dp(pad))
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            if (desc != null) contentDescription = getString(desc)
+            if (onClick != null) {
+                background = ripple(rounded(Color.TRANSPARENT, sizeDp / 2), sizeDp / 2)
+                setOnClickListener { onClick() }
+            }
+        }
+
+    /** Kotak huruf awal berwarna sebagai pengganti logo. */
+    private fun avatar(label: String, tint: Int, sizeDp: Int, soft: Boolean) = TextView(this).apply {
+        text = label.trim().firstOrNull()?.uppercase() ?: "?"
+        gravity = Gravity.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+        textSize = sizeDp * 0.42f
+        includeFontPadding = false
+        if (soft) {
+            setTextColor(tint)
+            background = rounded((tint and 0x00FFFFFF) or 0x1F000000, sizeDp / 3)
+        } else {
+            setTextColor(Color.WHITE)
+            background = rounded(tint, sizeDp / 3)
+        }
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+    }
+
+    private fun gradient(radius: Int) = GradientDrawable(
+        GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(color(R.color.accent), color(R.color.accent_2))
+    ).apply { cornerRadius = dp(radius).toFloat() }
 
     fun primaryButton(label: String) = TextView(this).apply {
         text = label
@@ -251,141 +258,549 @@ class MainActivity : Activity() {
         typeface = Typeface.DEFAULT_BOLD
         textSize = 15f
         gravity = Gravity.CENTER
-        setPadding(dp(22), dp(12), dp(22), dp(12))
-        background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(color(R.color.accent)) }
+        setPadding(dp(22), dp(13), dp(22), dp(13))
+        background = ripple(gradient(24), 24)
         isClickable = true
         isFocusable = true
     }
 
-    // ---------------------------------------------------------------- chips & state
+    private fun groupColor(key: String): Int =
+        AccountStore.PALETTE[(key.hashCode() and 0x7FFFFFFF) % AccountStore.PALETTE.size]
+
+    // ---------------------------------------------------------------- layar daftar akun
+
+    private fun buildHome(): FrameLayout {
+        // Fokus awal di layar, bukan di kotak pencarian (agar keyboard tidak langsung muncul).
+        val screen = FrameLayout(this).apply {
+            setBackgroundColor(color(R.color.bg))
+            isFocusableInTouchMode = true
+            descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(96))
+        }
+
+        // Header: logo, nama, slogan, status lisensi
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(16))
+        }
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_fg)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(color(R.color.accent_soft), 18)
+            clipToOutline = true
+        }, LinearLayout.LayoutParams(dp(60), dp(60)))
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+        }
+        titles.addView(text(getString(R.string.brand), 24f, R.color.text, bold = true))
+        titles.addView(text(getString(R.string.tagline), 14f, R.color.accent).apply { setPadding(0, dp(5), 0, 0) })
+        statusLine = text("", 12f, R.color.text_muted).apply {
+            setPadding(0, dp(5), 0, 0)
+            setOnClickListener { showPremium(null) }
+        }
+        titles.addView(statusLine)
+        header.addView(titles, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        col.addView(header)
+
+        // Kotak pencarian
+        val search = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = rounded(color(R.color.surface), 16, color(R.color.stroke))
+            elevation = dp(1).toFloat()
+        }
+        search.addView(icon(R.drawable.ic_menu, color(R.color.accent), 48, R.string.menu_desc, 12) { showAppMenu() })
+        searchField = EditText(this).apply {
+            hint = getString(R.string.search_hint)
+            background = null
+            textSize = 16f
+            setTextColor(color(R.color.text))
+            setHintTextColor(color(R.color.text_muted))
+            setSingleLine()
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    query = s?.toString() ?: ""
+                    clearButton.visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
+                    renderHome()
+                }
+            })
+            setOnEditorActionListener { v, _, _ -> hideKeyboard(v); true }
+        }
+        search.addView(searchField, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        clearButton = icon(R.drawable.ic_close, color(R.color.text_muted), 44, R.string.clear_desc, 12) {
+            searchField.setText("")
+        }.apply { visibility = View.GONE }
+        search.addView(clearButton)
+        search.addView(icon(R.drawable.ic_search, color(R.color.accent), 44, null, 11))
+        col.addView(search)
+
+        // Tab kategori
+        tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(14), 0, dp(6))
+        }
+        col.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tabRow)
+        })
+
+        homeList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(homeList)
+
+        scroll.addView(col)
+        screen.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        // Tombol tambah melayang
+        val fab = TextView(this).apply {
+            text = getString(R.string.fab_add)
+            setTextColor(color(R.color.on_accent))
+            typeface = Typeface.DEFAULT_BOLD
+            textSize = 15f
+            gravity = Gravity.CENTER_VERTICAL
+            val plus = getDrawable(R.drawable.ic_add)!!.mutate().apply { setTint(Color.WHITE) }
+            plus.setBounds(0, 0, dp(22), dp(22))
+            setCompoundDrawablesRelative(plus, null, null, null)
+            compoundDrawablePadding = dp(8)
+            setPadding(dp(18), dp(14), dp(22), dp(14))
+            background = ripple(gradient(28), 28)
+            elevation = dp(6).toFloat()
+            setOnClickListener { requestAddAccount(null) }
+        }
+        screen.addView(fab, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, dp(18), dp(18))
+        })
+        return screen
+    }
+
+    private fun renderTabs() {
+        tabRow.removeAllViews()
+        for (t in Tab.values()) {
+            val selected = t == tab
+            tabRow.addView(text(getString(t.label), 15f, if (selected) R.color.on_accent else R.color.text_muted, bold = selected).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(18), dp(10), dp(18), dp(10))
+                background = if (selected) gradient(22) else ripple(rounded(Color.TRANSPARENT, 22), 22)
+                setOnClickListener { tab = t; renderHome() }
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(6) })
+        }
+    }
+
+    private fun renderStatusLine() {
+        val s = status
+        val (txt, col) = when {
+            s.tampered -> getString(R.string.status_tampered) to R.color.warning
+            s.expired -> getString(R.string.status_expired) to R.color.warning
+            s.plan == LicenseManager.Plan.LIFETIME -> getString(R.string.status_lifetime) to R.color.accent
+            s.plan == LicenseManager.Plan.MONTHLY ->
+                getString(R.string.status_monthly, license.formatDate(s.expiry!!)) to R.color.accent
+            else -> getString(R.string.status_free, minOf(store.accounts.size, license.freeLimit), license.freeLimit) to
+                R.color.text_muted
+        }
+        statusLine.text = if (versionName.isEmpty()) txt else "$txt · v$versionName"
+        statusLine.setTextColor(color(col))
+    }
+
+    private fun matchesTab(acc: Account) = when (tab) {
+        Tab.ALL -> true
+        Tab.FAVORITE -> acc.favorite
+        Tab.AI -> Sites.category(acc.homeUrl) == Sites.Category.AI
+        Tab.SOCIAL -> Sites.category(acc.homeUrl) == Sites.Category.SOCIAL
+        Tab.OTHER -> Sites.category(acc.homeUrl) == Sites.Category.OTHER
+    }
+
+    private fun renderHome() {
+        renderStatusLine()
+        renderTabs()
+        homeList.removeAllViews()
+
+        if (!multiProfile) {
+            homeList.addView(notice("⚠️", getString(R.string.webview_title), getString(R.string.webview_text), false) {
+                openExternal("market://details?id=com.google.android.webview")
+            })
+        } else if (status.tampered) {
+            homeList.addView(notice("⏰", getString(R.string.notice_tampered_title), getString(R.string.p_sub_tampered), true) {
+                showPremium(null)
+            })
+        } else if (status.expired) {
+            homeList.addView(notice("⏳", getString(R.string.notice_expired_title),
+                getString(R.string.notice_expired_text, license.freeLimit), true) { showPremium(null) })
+        }
+
+        if (store.accounts.isEmpty()) {
+            homeList.addView(emptyCard())
+            return
+        }
+        val q = query.trim().lowercase()
+        val filtered = store.accounts.filter { acc ->
+            matchesTab(acc) && (q.isEmpty() || acc.name.lowercase().contains(q) ||
+                Sites.title(acc.homeUrl).lowercase().contains(q))
+        }
+        if (filtered.isEmpty()) {
+            homeList.addView(text(getString(if (tab == Tab.FAVORITE && q.isEmpty()) R.string.no_results_fav else R.string.no_results),
+                14f, R.color.text_muted).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(24), dp(40), dp(24), dp(40))
+                setLineSpacing(0f, 1.3f)
+            })
+            return
+        }
+        for ((key, list) in filtered.groupBy { Sites.key(it.homeUrl) }) {
+            homeList.addView(groupCard(key, list.sortedByDescending { it.favorite }, forceOpen = q.isNotEmpty()))
+        }
+        homeList.addView(text(getString(R.string.disclaimer), 11f, R.color.text_muted).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(12), dp(16), 0)
+        })
+    }
+
+    private fun notice(emoji: String, title: String, body: String, warning: Boolean, onClick: () -> Unit) =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = ripple(rounded(color(if (warning) R.color.warning_soft else R.color.surface), 16,
+                color(if (warning) R.color.star else R.color.stroke)), 16)
+            addView(text(emoji, 22f, R.color.text).apply { setPadding(0, 0, dp(12), 0) })
+            val c = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            c.addView(text(title, 15f, if (warning) R.color.warning else R.color.text, bold = true))
+            c.addView(text(body, 13f, R.color.text_muted).apply { setPadding(0, dp(4), 0, 0); setLineSpacing(0f, 1.2f) })
+            addView(c, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) }
+        }
+
+    private fun emptyCard() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(dp(24), dp(32), dp(24), dp(28))
+        background = rounded(color(R.color.surface), 20, color(R.color.stroke))
+        addView(text("👋", 40f, R.color.text))
+        addView(text(getString(R.string.empty_title), 19f, R.color.text, bold = true).apply { setPadding(0, dp(14), 0, dp(8)) })
+        addView(text(getString(R.string.empty_text), 14f, R.color.text_muted).apply {
+            gravity = Gravity.CENTER; setLineSpacing(0f, 1.3f)
+        })
+        addView(primaryButton(getString(R.string.add_account_btn)).apply { setOnClickListener { requestAddAccount(null) } },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(20) })
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) }
+    }
+
+    private fun groupCard(key: String, list: List<Account>, forceOpen: Boolean): View {
+        val first = list.first()
+        val site = Sites.find(first.homeUrl)
+        val title = site?.label ?: key
+        val collapsed = !forceOpen && key in store.collapsedGroups
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(if (collapsed) 12 else 8))
+            background = rounded(color(R.color.surface), 22, color(R.color.stroke))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) }
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(2), 0, dp(2))
+            background = ripple(rounded(Color.TRANSPARENT, 14), 14)
+            contentDescription = getString(R.string.collapse_desc)
+            setOnClickListener {
+                store.collapsedGroups = store.collapsedGroups.let { if (key in it) it - key else it + key }
+                renderHome()
+            }
+        }
+        header.addView(avatar(title, groupColor(key), 44, soft = true))
+        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
+        names.addView(text(title, 17f, R.color.text, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
+        names.addView(text(getString(R.string.group_count, list.size), 13f, R.color.text_muted).apply { setPadding(0, dp(4), 0, 0) })
+        header.addView(names, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_add)
+            imageTintList = ColorStateList.valueOf(color(R.color.accent))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = ripple(GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(color(R.color.accent_soft))
+            }, 20)
+            contentDescription = getString(R.string.add_to_group_desc, title)
+            setOnClickListener { requestAddAccount(first.homeUrl, site?.desktop ?: first.desktop) }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        header.addView(icon(if (collapsed) R.drawable.ic_expand_more else R.drawable.ic_expand_less,
+            color(R.color.text_muted), 40, null, 8))
+        card.addView(header)
+
+        if (!collapsed) {
+            for (pair in list.chunked(2)) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(8), 0, 0)
+                }
+                pair.forEachIndexed { i, acc ->
+                    row.addView(accountCard(acc), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                        if (i == 0) marginEnd = dp(4) else marginStart = dp(4)
+                    })
+                }
+                if (pair.size == 1) {
+                    row.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f).apply { marginStart = dp(4) })
+                }
+                card.addView(row)
+            }
+        }
+        return card
+    }
+
+    private fun accountCard(acc: Account): View {
+        val locked = isLocked(acc)
+        val alive = webViews.containsKey(acc.id)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(10), dp(12))
+            background = ripple(rounded(color(R.color.bg), 18), 18)
+            setOnClickListener { openAccount(acc) }
+            setOnLongClickListener { showAccountMenu(acc); true }
+        }
+        // Baris atas: avatar + bintang favorit; nama & status di bawahnya memakai lebar penuh kartu.
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(avatar(acc.name, if (locked) color(R.color.text_muted) else acc.color, 36, soft = false))
+        top.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        top.addView(icon(if (acc.favorite) R.drawable.ic_star else R.drawable.ic_star_border,
+            color(if (acc.favorite) R.color.star else R.color.text_muted), 36, R.string.fav_desc, 7) {
+            acc.favorite = !acc.favorite
+            store.save()
+            renderHome()
+        })
+        card.addView(top)
+        card.addView(text(acc.name, 15f, R.color.text, bold = true).apply {
+            maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(2), dp(10), 0, 0)
+            setLineSpacing(0f, 1.1f)
+        })
+        val (sub, subColor) = when {
+            locked -> getString(R.string.state_locked) to R.color.text_muted
+            alive -> getString(R.string.state_open) to R.color.success
+            acc.lastOpened == 0L -> getString(R.string.state_never) to R.color.text_muted
+            else -> getString(R.string.state_opened, sinceText(acc.lastOpened)) to R.color.text_muted
+        }
+        card.addView(text(sub, 12f, subColor).apply {
+            setSingleLine(); ellipsize = TextUtils.TruncateAt.END; setPadding(dp(2), dp(5), 0, 0)
+        })
+
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(12), 0, 0)
+        }
+        val open = TextView(this).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            textSize = if (locked) 13f else 14f
+            letterSpacing = if (locked) 0f else 0.06f
+            setSingleLine()
+            if (locked) {
+                text = getString(R.string.locked_btn)
+                setTextColor(color(R.color.text_muted))
+                val lock = getDrawable(R.drawable.ic_lock)!!.mutate().apply { setTint(color(R.color.text_muted)) }
+                lock.setBounds(0, 0, dp(16), dp(16))
+                setCompoundDrawablesRelative(lock, null, null, null)
+                compoundDrawablePadding = dp(6)
+                background = ripple(rounded(color(R.color.locked), 22), 22)
+            } else {
+                text = getString(R.string.open)
+                setTextColor(color(R.color.on_accent))
+                background = ripple(gradient(22), 22)
+            }
+            setOnClickListener { openAccount(acc) }
+        }
+        bottom.addView(open, LinearLayout.LayoutParams(0, dp(42), 1f))
+        bottom.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_more)
+            imageTintList = ColorStateList.valueOf(color(R.color.text))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = ripple(rounded(color(R.color.surface), 14, color(R.color.stroke)), 14)
+            contentDescription = getString(R.string.more_desc)
+            setOnClickListener { showAccountMenu(acc) }
+        }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(8) })
+        card.addView(bottom)
+        return card
+    }
+
+    /** "baru saja", "5 menit lalu", "kemarin", … selalu dalam bahasa Indonesia. */
+    private fun sinceText(t: Long): String {
+        val min = (System.currentTimeMillis() - t).coerceAtLeast(0) / 60_000
+        return when {
+            min < 1 -> "baru saja"
+            min < 60 -> "$min menit lalu"
+            min < 24 * 60 -> "${min / 60} jam lalu"
+            min < 48 * 60 -> "kemarin"
+            min < 30L * 24 * 60 -> "${min / (24 * 60)} hari lalu"
+            else -> "${min / (30L * 24 * 60)} bulan lalu"
+        }
+    }
+
+    private fun showHome() {
+        currentId = null
+        browserScreen.visibility = View.GONE
+        homeScreen.visibility = View.VISIBLE
+        root.setBackgroundColor(color(R.color.bg))
+        renderHome()
+        homeScreen.requestFocus()
+    }
+
+    private fun showAppMenu() {
+        val items = listOf(
+            getString(R.string.menu_premium) to { showPremium(null) },
+            getString(R.string.menu_copy_device) to { copy(license.deviceCode) },
+            getString(R.string.menu_about) to {
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.app_name)
+                    .setMessage(getString(R.string.about_text, versionName, getString(R.string.disclaimer)))
+                    .setPositiveButton(R.string.close, null)
+                    .show()
+                Unit
+            },
+        )
+        AlertDialog.Builder(this)
+            .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }
+            .show()
+    }
+
+    private fun hideKeyboard(v: View) {
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(v.windowToken, 0)
+        v.clearFocus()
+    }
+
+    // ---------------------------------------------------------------- layar browser
+
+    private fun buildBrowser(): LinearLayout {
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(color(R.color.surface))
+            visibility = View.GONE
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+        }
+        bar.addView(icon(R.drawable.ic_back, color(R.color.text), 44, R.string.back_desc, 10) { showHome() })
+        val who = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(8), dp(4))
+            background = ripple(rounded(Color.TRANSPARENT, 12), 12)
+            setOnClickListener { showSwitcher() }
+        }
+        barAvatar = avatar("?", color(R.color.accent), 34, soft = false)
+        who.addView(barAvatar)
+        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+        barTitle = text("", 15f, R.color.text, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
+        barSubtitle = text("", 12f, R.color.text_muted).apply {
+            setSingleLine(); ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0)
+        }
+        names.addView(barTitle)
+        names.addView(barSubtitle)
+        who.addView(names, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        bar.addView(who, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        bar.addView(icon(R.drawable.ic_swap, color(R.color.text), 44, R.string.switch_desc, 10) { showSwitcher() })
+        bar.addView(icon(R.drawable.ic_home, color(R.color.text), 44, R.string.home_desc, 10) { goHome() })
+        bar.addView(icon(R.drawable.ic_reload, color(R.color.text), 44, R.string.reload_desc, 10) {
+            currentId?.let { webViews[it] }?.reload()
+        })
+        screen.addView(bar)
+        screen.addView(View(this).apply { setBackgroundColor(color(R.color.stroke)) },
+            LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
+
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = ColorStateList.valueOf(color(R.color.accent))
+            progressBackgroundTintList = ColorStateList.valueOf(color(R.color.surface))
+            visibility = View.INVISIBLE
+        }
+        screen.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, dp(3)))
+        webContainer = FrameLayout(this)
+        screen.addView(webContainer, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        return screen
+    }
+
+    private fun updateBar(acc: Account) {
+        barAvatar.text = acc.name.trim().firstOrNull()?.uppercase() ?: "?"
+        barAvatar.background = rounded(acc.color, 11)
+        barTitle.text = acc.name
+        barSubtitle.text = Sites.title(acc.homeUrl)
+    }
+
+    private fun showSwitcher() {
+        val list = store.accounts.filter { !isLocked(it) }
+            .sortedWith(compareByDescending<Account> { it.favorite }.thenByDescending { it.lastOpened })
+        val labels = list.map {
+            (if (it.id == currentId) "✓ " else if (it.favorite) "★ " else "") + it.name + "  ·  " + Sites.title(it.homeUrl)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.switch_title)
+            .setItems(labels.toTypedArray()) { _, w -> openAccount(list[w]) }
+            .show()
+    }
+
+    // ---------------------------------------------------------------- akun
 
     private fun isLocked(acc: Account): Boolean =
         !status.unlimited && store.accounts.indexOf(acc) >= license.freeLimit
-
-    private fun renderChips() {
-        chipRow.removeAllViews()
-        for (acc in store.accounts) {
-            val locked = isLocked(acc)
-            val active = acc.id == store.activeId && !locked
-            val chip = chip((if (locked) "🔒 " else "") + acc.name, acc.color, active)
-            if (locked) chip.alpha = 0.5f
-            chip.setOnClickListener { openAccount(acc) }
-            chip.setOnLongClickListener { showAccountMenu(acc); true }
-            chipRow.addView(chip)
-        }
-        chipRow.addView(chip(getString(R.string.chip_add), 0, false).apply {
-            setTextColor(color(R.color.text_muted))
-            setOnClickListener { requestAddAccount() }
-        })
-        renderBadge()
-    }
-
-    private fun chip(label: String, dotColor: Int, active: Boolean) = TextView(this).apply {
-        text = label
-        textSize = 14f
-        setSingleLine()
-        setTextColor(color(R.color.text))
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(12), dp(7), dp(14), dp(7))
-        if (active) typeface = Typeface.DEFAULT_BOLD
-        background = GradientDrawable().apply {
-            cornerRadius = dp(18).toFloat()
-            setColor(color(if (active) R.color.surface_2 else R.color.surface))
-            setStroke(dp(1), if (active && dotColor != 0) dotColor else color(R.color.stroke))
-        }
-        if (dotColor != 0) {
-            val dot = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; setColor(dotColor); setSize(dp(10), dp(10))
-            }
-            setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null)
-            compoundDrawablePadding = dp(8)
-        }
-        layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) }
-    }
-
-    private fun renderBadge() {
-        val s = status
-        when {
-            s.tampered -> { badge.setTextColor(color(R.color.warning)); badge.text = getString(R.string.badge_tampered) }
-            s.expired -> { badge.setTextColor(color(R.color.warning)); badge.text = getString(R.string.badge_expired) }
-            s.plan == LicenseManager.Plan.LIFETIME -> {
-                badge.setTextColor(color(R.color.accent)); badge.text = getString(R.string.badge_lifetime)
-            }
-            s.plan == LicenseManager.Plan.MONTHLY -> {
-                badge.setTextColor(color(R.color.accent))
-                badge.text = getString(R.string.badge_monthly, license.formatDate(s.expiry!!))
-            }
-            else -> {
-                badge.setTextColor(color(R.color.text_muted))
-                badge.text = getString(R.string.badge_free,
-                    minOf(store.accounts.size, license.freeLimit), license.freeLimit)
-            }
-        }
-    }
 
     /** Hitung ulang status lisensi; tutup WebView akun yang kini terkunci. */
     fun refreshLicense() {
         status = license.status()
         for (acc in store.accounts) if (isLocked(acc)) destroyWebView(acc)
-        val current = store.find(store.activeId)
-        if (current == null || isLocked(current)) openFirstAvailable() else { renderChips(); updateOverlay() }
+        val current = store.find(currentId)
+        if (currentId != null && (current == null || isLocked(current))) showHome()
+        else if (currentId == null) renderHome()
         premiumDialog?.takeIf { it.isShowing }?.refresh()
     }
 
-    private fun openFirstAvailable() {
-        val current = store.find(store.activeId)?.takeIf { !isLocked(it) }
-        val target = current ?: store.accounts.firstOrNull { !isLocked(it) }
-        if (target != null) openAccount(target) else { renderChips(); updateOverlay() }
-    }
-
-    private fun updateOverlay() {
-        val acc = store.find(store.activeId)
-        when {
-            store.accounts.isEmpty() -> showOverlay("👋", getString(R.string.empty_title),
-                getString(R.string.empty_text), getString(R.string.add_account_btn)) { requestAddAccount() }
-            acc == null || isLocked(acc) -> {
-                webViews.values.forEach { it.visibility = View.GONE }
-                showOverlay("👆", getString(R.string.choose_title), getString(R.string.choose_text), null, null)
-            }
-            else -> overlay.visibility = View.GONE
-        }
-    }
-
-    private fun showOverlay(icon: String, title: String, text: String, button: String?, action: (() -> Unit)?) {
-        overlayIcon.text = icon
-        overlayTitle.text = title
-        overlayText.text = text
-        overlayButton.visibility = if (button == null) View.GONE else View.VISIBLE
-        overlayButton.text = button
-        overlayButton.setOnClickListener { action?.invoke() }
-        overlay.visibility = View.VISIBLE
-        overlay.bringToFront()
-    }
-
-    // ---------------------------------------------------------------- accounts
-
-    private fun activeWebView(): WebView? = store.activeId?.let { webViews[it] }
-
     private fun openAccount(acc: Account) {
-        if (!multiProfile) return
+        if (!multiProfile) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.webview_title)
+                .setMessage(R.string.webview_text)
+                .setPositiveButton(R.string.webview_btn) { _, _ -> openExternal("market://details?id=com.google.android.webview") }
+                .setNegativeButton(R.string.close, null)
+                .show()
+            return
+        }
         if (isLocked(acc)) {
             showPremium(getString(R.string.free_locked, license.freeLimit, acc.name))
             return
         }
+        hideKeyboard(searchField)
+        acc.lastOpened = System.currentTimeMillis()
         store.activeId = acc.id
         val wv = webViews[acc.id] ?: createWebView(acc)
         webViews.values.forEach { it.visibility = if (it === wv) View.VISIBLE else View.GONE }
+        currentId = acc.id
+        updateBar(acc)
         progress.visibility = if (wv.progress in 1..99) View.VISIBLE else View.INVISIBLE
-        renderChips()
-        updateOverlay()
+        homeScreen.visibility = View.GONE
+        browserScreen.visibility = View.VISIBLE
+        root.setBackgroundColor(color(R.color.surface))
     }
 
     private fun goHome() {
-        val acc = store.find(store.activeId) ?: return
+        val acc = store.find(currentId) ?: return
         webViews[acc.id]?.loadUrl(acc.homeUrl)
     }
 
     private fun createWebView(acc: Account): WebView {
+        // Batasi jumlah akun yang tetap hidup di latar agar HP tidak kehabisan memori.
+        while (webViews.size >= MAX_ALIVE) {
+            val oldest = store.accounts.filter { it.id in webViews && it.id != acc.id }.minByOrNull { it.lastOpened } ?: break
+            destroyWebView(oldest)
+        }
         ProfileStore.getInstance().getOrCreateProfile(acc.profileName)
         val wv = WebView(this)
         WebViewCompat.setProfile(wv, acc.profileName) // harus dipanggil sebelum WebView dipakai
@@ -395,13 +810,13 @@ class MainActivity : Activity() {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(wv, true)
         }
-        wv.setBackgroundColor(color(R.color.bg))
+        wv.setBackgroundColor(Color.WHITE)
         wv.webViewClient = Client(acc)
         wv.webChromeClient = Chrome(acc)
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             download(acc, url, userAgent, contentDisposition, mimeType)
         }
-        container.addView(wv, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        webContainer.addView(wv, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         webViews[acc.id] = wv
         wv.loadUrl(acc.lastUrl ?: acc.homeUrl)
         return wv
@@ -426,7 +841,7 @@ class MainActivity : Activity() {
 
     private fun destroyWebView(acc: Account) {
         val wv = webViews.remove(acc.id) ?: return
-        container.removeView(wv)
+        webContainer.removeView(wv)
         wv.stopLoading()
         wv.destroy()
     }
@@ -445,18 +860,24 @@ class MainActivity : Activity() {
         store.setPendingProfileDeletes(left)
     }
 
-    // ---------------------------------------------------------------- dialogs
+    /** Selesai mengubah akun: segarkan layar yang sedang tampil. */
+    private fun afterAccountChange(acc: Account?) {
+        if (currentId == null) renderHome() else store.find(currentId)?.let { updateBar(it) }
+        if (acc != null && acc.id == currentId) updateBar(acc)
+    }
 
-    private fun requestAddAccount() {
-        if (!multiProfile) return
+    // ---------------------------------------------------------------- dialog akun
+
+    private fun requestAddAccount(presetUrl: String?, presetDesktop: Boolean = false) {
         if (!status.unlimited && store.accounts.size >= license.freeLimit) {
             showPremium(getString(R.string.free_limit, license.freeLimit))
             return
         }
         showSiteDialog(
             title = getString(R.string.add_title),
-            initialName = getString(R.string.default_name, store.accounts.size + 1),
-            initialUrl = null,
+            askName = true,
+            initialUrl = presetUrl,
+            initialDesktop = presetDesktop,
             okLabel = getString(R.string.add_ok),
         ) { name, url, desktop ->
             val acc = store.add(name, url, desktop)
@@ -464,11 +885,18 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Dialog nama + pilihan situs (preset atau URL sendiri). name == null berarti kolom nama disembunyikan. */
+    private fun autoName(url: String): String {
+        val key = Sites.key(url)
+        val n = store.accounts.count { Sites.key(it.homeUrl) == key } + 1
+        return "${Sites.title(url)} $n"
+    }
+
+    /** Dialog nama + pilihan situs (preset atau URL sendiri). */
     private fun showSiteDialog(
         title: String,
-        initialName: String?,
+        askName: Boolean,
         initialUrl: String?,
+        initialDesktop: Boolean,
         okLabel: String,
         onOk: (name: String, url: String, desktop: Boolean) -> Unit,
     ) {
@@ -476,30 +904,30 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(8), dp(22), 0)
         }
-        val nameField = EditText(this).apply {
-            hint = getString(R.string.field_name)
-            setText(initialName)
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            setSelectAllOnFocus(true)
-        }
-        if (initialName != null) {
-            box.addView(label(R.string.field_name))
-            box.addView(nameField)
-        }
-        box.addView(label(R.string.field_site))
         val labels = Sites.presets.map { it.label } + getString(R.string.site_custom)
         val spinner = Spinner(this)
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
-        box.addView(spinner)
         val urlField = EditText(this).apply {
             hint = "contoh: instagram.com"
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             visibility = View.GONE
         }
+        var lastAuto = autoName(initialUrl ?: Sites.presets[0].url)
+        val nameField = EditText(this).apply {
+            setText(lastAuto)
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            setSelectAllOnFocus(true)
+        }
+        box.addView(label(R.string.field_site))
+        box.addView(spinner)
         box.addView(urlField)
-        val presetIndex = Sites.presets.indexOfFirst { it.url == initialUrl }
+        if (askName) {
+            box.addView(label(R.string.field_name))
+            box.addView(nameField)
+        }
+        val presetIndex = Sites.presets.indexOfFirst { initialUrl != null && it.key == Sites.key(initialUrl) }
         when {
             initialUrl == null -> spinner.setSelection(0)
             presetIndex >= 0 -> spinner.setSelection(presetIndex)
@@ -507,7 +935,13 @@ class MainActivity : Activity() {
         }
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                urlField.visibility = if (pos == labels.size - 1) View.VISIBLE else View.GONE
+                val preset = Sites.presets.getOrNull(pos)
+                urlField.visibility = if (preset == null) View.VISIBLE else View.GONE
+                // Nama otomatis ikut berganti selama belum diubah pengguna.
+                if (preset != null && nameField.text.toString() == lastAuto) {
+                    lastAuto = autoName(preset.url)
+                    nameField.setText(lastAuto)
+                }
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
@@ -520,15 +954,15 @@ class MainActivity : Activity() {
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val pos = spinner.selectedItemPosition
-                val preset = Sites.presets.getOrNull(pos)
+                val preset = Sites.presets.getOrNull(spinner.selectedItemPosition)
                 val url = preset?.url ?: Sites.normalize(urlField.text.toString())
                 if (url == null) {
                     urlField.error = getString(R.string.err_url)
                     return@setOnClickListener
                 }
-                val name = nameField.text.toString().trim().ifEmpty { initialName ?: "" }
-                onOk(name, url, preset?.desktop ?: false)
+                val name = nameField.text.toString().trim().ifEmpty { autoName(url) }
+                val desktop = preset?.desktop ?: if (initialUrl != null && Sites.key(initialUrl) == Sites.key(url)) initialDesktop else false
+                onOk(name, url, desktop)
                 dialog.dismiss()
             }
         }
@@ -543,8 +977,10 @@ class MainActivity : Activity() {
     }
 
     private fun showAccountMenu(acc: Account) {
-        if (!multiProfile) return
         val items = mutableListOf(
+            getString(if (acc.favorite) R.string.menu_fav_off else R.string.menu_fav_on) to {
+                acc.favorite = !acc.favorite; store.save(); afterAccountChange(acc)
+            },
             getString(R.string.menu_rename) to { rename(acc) },
             getString(R.string.menu_site) to { changeSite(acc) },
             getString(R.string.menu_color) to { changeColor(acc) },
@@ -554,11 +990,10 @@ class MainActivity : Activity() {
                 webViews[acc.id]?.let { applySettings(it, acc.desktop); it.reload() }
             },
         )
-        if (store.accounts.indexOf(acc) > 0) {
-            items += getString(R.string.menu_move_left) to { store.moveLeft(acc); refreshLicense() }
+        if (multiProfile) {
+            items += getString(R.string.menu_logout) to { confirmLogout(acc) }
+            items += getString(R.string.menu_delete) to { confirmDelete(acc) }
         }
-        items += getString(R.string.menu_logout) to { confirmLogout(acc) }
-        items += getString(R.string.menu_delete) to { confirmDelete(acc) }
         AlertDialog.Builder(this)
             .setTitle(acc.name)
             .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
@@ -576,19 +1011,22 @@ class MainActivity : Activity() {
             .setView(box)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.save) { _, _ ->
-                field.text.toString().trim().takeIf { it.isNotEmpty() }?.let { acc.name = it; store.save(); renderChips() }
+                field.text.toString().trim().takeIf { it.isNotEmpty() }?.let {
+                    acc.name = it; store.save(); afterAccountChange(acc)
+                }
             }
             .show()
         field.requestFocus()
     }
 
     private fun changeSite(acc: Account) {
-        showSiteDialog(getString(R.string.site_title), null, acc.homeUrl, getString(R.string.save)) { _, url, desktop ->
+        showSiteDialog(getString(R.string.site_title), false, acc.homeUrl, acc.desktop, getString(R.string.save)) { _, url, desktop ->
             acc.homeUrl = url
             acc.lastUrl = null
             acc.desktop = desktop
             store.save()
             webViews[acc.id]?.let { applySettings(it, desktop); it.loadUrl(url) }
+            afterAccountChange(acc)
         }
     }
 
@@ -604,9 +1042,9 @@ class MainActivity : Activity() {
             row.addView(View(this).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL; setColor(c)
-                    if (c == acc.color) setStroke(dp(3), Color.WHITE)
+                    if (c == acc.color) setStroke(dp(3), color(R.color.text))
                 }
-                setOnClickListener { acc.color = c; store.save(); renderChips(); dialog.dismiss() }
+                setOnClickListener { acc.color = c; store.save(); afterAccountChange(acc); dialog.dismiss() }
             }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(6); marginStart = dp(2) })
         }
         dialog.show()
@@ -619,13 +1057,13 @@ class MainActivity : Activity() {
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.logout) { _, _ ->
                 val old = acc.profileName
-                val wasActive = acc.id == store.activeId
+                val wasCurrent = acc.id == currentId
                 destroyWebView(acc)
                 acc.generation++
                 acc.lastUrl = null
                 store.save()
                 deleteProfile(old)
-                if (wasActive) openAccount(acc) else renderChips()
+                if (wasCurrent) openAccount(acc) else renderHome()
             }
             .show()
     }
@@ -639,6 +1077,7 @@ class MainActivity : Activity() {
                 destroyWebView(acc)
                 store.remove(acc)
                 deleteProfile(acc.profileName)
+                if (currentId == acc.id) showHome()
                 refreshLicense()
             }
             .show()
@@ -720,11 +1159,11 @@ class MainActivity : Activity() {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-            if (acc.id == store.activeId) progress.visibility = View.VISIBLE
+            if (acc.id == currentId) progress.visibility = View.VISIBLE
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
-            if (acc.id == store.activeId) progress.visibility = View.INVISIBLE
+            if (acc.id == currentId) progress.visibility = View.INVISIBLE
             if (url != null && url.startsWith("http")) acc.lastUrl = url
         }
 
@@ -732,7 +1171,7 @@ class MainActivity : Activity() {
             // Mesin halaman berhenti: buang WebView ini dan buat ulang, jangan biarkan aplikasi tertutup.
             if (webViews[acc.id] === view) {
                 destroyWebView(acc)
-                if (acc.id == store.activeId) openAccount(acc)
+                if (acc.id == currentId) openAccount(acc)
             }
             return true
         }
@@ -740,7 +1179,7 @@ class MainActivity : Activity() {
 
     private inner class Chrome(private val acc: Account) : WebChromeClient() {
         override fun onProgressChanged(view: WebView, newProgress: Int) {
-            if (acc.id != store.activeId) return
+            if (acc.id != currentId) return
             progress.progress = newProgress
             progress.visibility = if (newProgress < 100) View.VISIBLE else View.INVISIBLE
         }
@@ -766,6 +1205,12 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_FILE = 42
         private const val HOUR = 60L * 60 * 1000
+        /** Jumlah akun yang tetap terbuka di latar; yang paling lama tidak dipakai ditutup. */
+        private const val MAX_ALIVE = 5
+
+        /** Hanya untuk pratinjau/uji tampilan: lewati pemeriksaan fitur WebView. */
+        @JvmStatic
+        var previewMultiProfile: Boolean? = null
     }
 }
 
