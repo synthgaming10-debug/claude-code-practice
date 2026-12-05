@@ -72,4 +72,18 @@ class ScreenshotTest {
         val d: Dialog = ShadowDialog.getLatestDialog()
         save(d.window!!.decorView, "2-premium")
     }
+
+    @Test
+    fun proxy() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("proxy", Context.MODE_PRIVATE).edit()
+            .putString("host", "gate.example.net").putInt("port", 8080)
+            .putString("user", "res-sg").putString("pass", "rahasia123").putBoolean("enabled", true).commit()
+        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        act.network.showProxyDialog()
+        ShadowLooper.idleMainLooper()
+        save(ShadowDialog.getLatestDialog().window!!.decorView, "3-proxy")
+        act.network.showVpnDialog()
+        ShadowLooper.idleMainLooper()
+        save(ShadowDialog.getLatestDialog().window!!.decorView, "4-vpn")
+    }
 }

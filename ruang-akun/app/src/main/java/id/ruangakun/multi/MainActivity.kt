@@ -50,7 +50,10 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import android.webkit.HttpAuthHandler
 import androidx.webkit.ProfileStore
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
@@ -68,6 +71,13 @@ class MainActivity : Activity() {
         private set
 
     private val webViews = HashMap<String, WebView>()
+    lateinit var proxy: ProxySettings
+        private set
+    internal val network by lazy { NetworkPanel(this) }
+    /** false selama pengaturan proxy belum diterapkan; halaman ditahan dulu supaya IP asli tidak bocor. */
+    private var proxyReady = true
+    private val pendingLoads = mutableListOf<() -> Unit>()
+    private val proxyAuthTries = HashMap<WebView, Int>()
     private var multiProfile = false
     /** Akun yang sedang tampil di layar browser; null = layar daftar akun. */
     private var currentId: String? = null
@@ -113,6 +123,7 @@ class MainActivity : Activity() {
         store = AccountStore(this)
         license = LicenseManager(this)
         status = license.status()
+        proxy = ProxySettings(this)
         multiProfile = previewMultiProfile ?: WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
 
         root = FrameLayout(this)
@@ -129,7 +140,116 @@ class MainActivity : Activity() {
             ) { handleBack() }
         }
         if (multiProfile && previewMultiProfile == null) cleanupPendingProfiles()
+        applyProxy()
         showHome()
+    }
+
+    // ---------------------------------------------------------------- proxy & jaringan
+
+    private fun applyProxy(onDone: (() -> Unit)? = null) {
+        if (previewMultiProfile != null || !WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            if (proxy.enabled && previewMultiProfile == null) {
+                Toast.makeText(this, R.string.proxy_unsupported, Toast.LENGTH_LONG).show()
+            }
+            proxyReady = true
+            flushPendingLoads()
+            onDone?.invoke()
+            return
+        }
+        proxyReady = false
+        val done = Runnable {
+            proxyReady = true
+            proxyAuthTries.clear()
+            flushPendingLoads()
+            onDone?.invoke()
+        }
+        val c = proxy.config
+        val onMain = java.util.concurrent.Executor { handler.post(it) } // getMainExecutor baru ada di Android 9
+        if (proxy.enabled && c != null) {
+            // Tanpa jalur "direct": kalau proxy mati, halaman gagal dimuat, bukan diam-diam memakai IP asli.
+            val cfg = ProxyConfig.Builder().addProxyRule(c.rule).build()
+            ProxyController.getInstance().setProxyOverride(cfg, onMain, done)
+        } else {
+            ProxyController.getInstance().clearProxyOverride(onMain, done)
+        }
+    }
+
+    private fun whenProxyReady(block: () -> Unit) {
+        if (proxyReady) block() else pendingLoads += block
+    }
+
+    private fun flushPendingLoads() {
+        val list = pendingLoads.toList()
+        pendingLoads.clear()
+        list.forEach { it() }
+    }
+
+    /** Dipanggil setelah pengaturan proxy disimpan/diubah: terapkan lalu muat ulang semua akun yang terbuka. */
+    fun onProxyChanged() {
+        renderStatusLine()
+        applyProxy {
+            webViews.values.forEach { it.reload() }
+            val msg = if (proxy.enabled) R.string.proxy_applied_on else R.string.proxy_applied_off
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            if (currentId == null) renderHome()
+        }
+    }
+
+    /** Kirim username/password proxy saat proxy memintanya. true jika permintaan ini milik proxy. */
+    private fun handleProxyAuth(view: WebView, handler: HttpAuthHandler, host: String?): Boolean {
+        val c = proxy.config ?: return false
+        if (!proxy.enabled || !c.hasAuth || host == null) return false
+        if (!host.substringBefore(':').equals(c.host, ignoreCase = true)) return false
+        val tries = proxyAuthTries[view] ?: 0
+        if (tries >= 2) {
+            handler.cancel()
+            Toast.makeText(this, R.string.proxy_auth_failed, Toast.LENGTH_LONG).show()
+            return true
+        }
+        proxyAuthTries[view] = tries + 1
+        handler.proceed(c.user, c.pass)
+        return true
+    }
+
+    /** Buka ipinfo.io lewat jalur yang sama dengan akun (proxy/VPN) lalu tampilkan IP & lokasinya. */
+    fun checkIp(onResult: (String) -> Unit) {
+        whenProxyReady {
+            val wv = WebView(this)
+            var finished = false
+            fun finish(text: String) {
+                if (finished) return
+                finished = true
+                onResult(text)
+                root.removeView(wv)
+                wv.destroy()
+            }
+            wv.settings.javaScriptEnabled = true
+            wv.webViewClient = object : WebViewClient() {
+                override fun onReceivedHttpAuthRequest(view: WebView, h: HttpAuthHandler, host: String?, realm: String?) {
+                    if (!handleProxyAuth(view, h, host)) super.onReceivedHttpAuthRequest(view, h, host, realm)
+                }
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                    if (request.isForMainFrame) finish(getString(R.string.net_ip_failed, error.description))
+                }
+                override fun onPageFinished(view: WebView, url: String?) {
+                    view.evaluateJavascript("document.body ? document.body.innerText : ''") { raw ->
+                        val txt = runCatching { org.json.JSONArray("[$raw]").getString(0) }.getOrDefault("")
+                        val o = runCatching { org.json.JSONObject(txt) }.getOrNull()
+                        if (o == null || !o.has("ip")) {
+                            finish(getString(R.string.net_ip_failed, txt.take(80)))
+                        } else {
+                            val place = listOf(o.optString("city"), o.optString("region"), o.optString("country"))
+                                .filter { it.isNotBlank() }.joinToString(", ")
+                            finish(getString(R.string.net_ip_result, o.optString("ip"), place, o.optString("org")))
+                        }
+                    }
+                }
+            }
+            root.addView(wv, 0, FrameLayout.LayoutParams(1, 1))
+            wv.visibility = View.INVISIBLE
+            wv.loadUrl("https://ipinfo.io/json")
+            handler.postDelayed({ finish(getString(R.string.net_ip_failed, "timeout")) }, 20_000)
+        }
     }
 
     override fun onResume() {
@@ -407,7 +527,8 @@ class MainActivity : Activity() {
             else -> getString(R.string.status_free, minOf(store.accounts.size, license.freeLimit), license.freeLimit) to
                 R.color.text_muted
         }
-        statusLine.text = if (versionName.isEmpty()) txt else "$txt · v$versionName"
+        val proxyTag = if (proxy.enabled) " · " + getString(R.string.status_proxy) else ""
+        statusLine.text = (if (versionName.isEmpty()) txt else "$txt · v$versionName") + proxyTag
         statusLine.setTextColor(color(col))
     }
 
@@ -654,8 +775,18 @@ class MainActivity : Activity() {
     }
 
     private fun showAppMenu() {
-        val items = listOf(
+        val items = mutableListOf<Pair<String, () -> Unit>>(
             getString(R.string.menu_premium) to { showPremium(null) },
+            getString(R.string.menu_proxy) to { network.showProxyDialog() },
+        )
+        if (proxy.config != null) {
+            items += getString(if (proxy.enabled) R.string.menu_proxy_on else R.string.menu_proxy_off) to {
+                proxy.enabled = !proxy.enabled
+                onProxyChanged()
+            }
+        }
+        items += listOf(
+            getString(R.string.menu_vpn) to { network.showVpnDialog() },
             getString(R.string.menu_copy_device) to { copy(license.deviceCode) },
             getString(R.string.menu_about) to {
                 AlertDialog.Builder(this)
@@ -818,7 +949,7 @@ class MainActivity : Activity() {
         }
         webContainer.addView(wv, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         webViews[acc.id] = wv
-        wv.loadUrl(acc.lastUrl ?: acc.homeUrl)
+        whenProxyReady { if (webViews[acc.id] === wv) wv.loadUrl(acc.lastUrl ?: acc.homeUrl) }
         return wv
     }
 
@@ -841,6 +972,7 @@ class MainActivity : Activity() {
 
     private fun destroyWebView(acc: Account) {
         val wv = webViews.remove(acc.id) ?: return
+        proxyAuthTries.remove(wv)
         webContainer.removeView(wv)
         wv.stopLoading()
         wv.destroy()
@@ -1156,6 +1288,10 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, R.string.no_app_for_link, Toast.LENGTH_SHORT).show()
             }
             return true
+        }
+
+        override fun onReceivedHttpAuthRequest(view: WebView, h: HttpAuthHandler, host: String?, realm: String?) {
+            if (!handleProxyAuth(view, h, host)) super.onReceivedHttpAuthRequest(view, h, host, realm)
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {

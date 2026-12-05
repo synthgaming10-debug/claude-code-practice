@@ -2,11 +2,12 @@
 
 Satu aplikasi untuk banyak akun. Tiap akun memakai **profil WebView terpisah**, jadi cookie dan login-nya tidak saling tercampur.
 
-APK siap pasang: [`rilis/RuangAkun-1.1.0.apk`](rilis/RuangAkun-1.1.0.apk). Butuh Android 8.0+ dan Android System WebView versi baru.
+APK siap pasang: [`rilis/RuangAkun-1.2.0.apk`](rilis/RuangAkun-1.2.0.apk). Butuh Android 8.0+ dan Android System WebView versi baru.
 
 ## Tampilan
 
 <img src="docs/tampilan-beranda.png" width="280" alt="Layar daftar akun"> <img src="docs/tampilan-premium.png" width="280" alt="Layar Premium">
+<img src="docs/tampilan-proxy.png" width="280" alt="Pengaturan proxy"> <img src="docs/tampilan-vpn.png" width="280" alt="VPN dan cek IP">
 
 ## Fitur
 
@@ -17,6 +18,11 @@ APK siap pasang: [`rilis/RuangAkun-1.1.0.apk`](rilis/RuangAkun-1.1.0.apk). Butuh
 - Tiap akun bisa membuka situs apa saja: preset AI (Muse AI, Meta AI, ChatGPT, Gemini, Claude, Perplexity, Copilot),
   media sosial (Instagram, Facebook, Threads, TikTok, X, YouTube, WhatsApp Web, Telegram Web), toko online, atau URL sendiri.
 - Menu akun: favorit, ganti nama, ganti situs, ganti warna, mode desktop, keluar (hapus login saja), hapus akun.
+- **Proxy** (menu ☰ → Pengaturan proxy): proxy HTTP dengan username/password untuk semua akun. Bisa ditempel langsung
+  dari format penjual (`host:port:user:pass`, `user:pass@host:port`). Proxy bisa dinyalakan/dimatikan dari menu.
+  Saat proxy aktif, halaman ditahan sampai proxy siap dan tidak ada jalur langsung, jadi IP asli tidak bocor.
+- **VPN & cek IP** (menu ☰): status VPN HP dan proxy, cek IP/lokasi yang terlihat oleh situs (lewat ipinfo.io),
+  dan tombol pintas ke aplikasi VPN yang terpasang (misalnya Ninja VPN).
 - Maksimal 5 akun tetap terbuka di latar; yang paling lama tidak dipakai ditutup otomatis agar HP tidak berat.
 - Halaman terakhir tiap akun diingat. Unggah file, unduh file (dengan cookie akun), dan tautan `intent:`/`whatsapp:` didukung.
 - Versi gratis: 2 akun pertama terbuka. Premium Bulanan atau Lifetime membuka semua akun.

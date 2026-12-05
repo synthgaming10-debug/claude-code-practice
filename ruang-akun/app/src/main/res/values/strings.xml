@@ -52,6 +52,46 @@
     <string name="webview_btn">Buka Play Store</string>
 
     <string name="menu_premium">Premium &amp; lisensi</string>
+    <string name="menu_proxy">Pengaturan proxy</string>
+    <string name="menu_proxy_on">Proxy: AKTIF (ketuk untuk matikan)</string>
+    <string name="menu_proxy_off">Proxy: MATI (ketuk untuk nyalakan)</string>
+    <string name="menu_vpn">VPN &amp; cek IP</string>
+    <string name="status_proxy">Proxy aktif</string>
+
+    <string name="proxy_title">Pengaturan Proxy</string>
+    <string name="proxy_paste">Tempel dari clipboard</string>
+    <string name="proxy_paste_failed">Format tidak dikenali. Contoh: host:port:user:pass atau user:pass@host:port</string>
+    <string name="proxy_host">Host proxy</string>
+    <string name="proxy_port">Port</string>
+    <string name="proxy_user">Username</string>
+    <string name="proxy_pass">Password</string>
+    <string name="proxy_show_pass">Tampilkan password</string>
+    <string name="proxy_enable">Aktifkan proxy</string>
+    <string name="proxy_note">Berlaku untuk semua akun di aplikasi ini (proxy HTTP/HTTPS). Jika proxy mati atau salah, halaman gagal dimuat dan tidak diam-diam memakai IP asli.</string>
+    <string name="proxy_clear">Hapus</string>
+    <string name="proxy_err_host">Isi host proxy.</string>
+    <string name="proxy_err_port">Port harus angka 1–65535.</string>
+    <string name="proxy_applied_on">Proxy aktif. Akun yang terbuka dimuat ulang.</string>
+    <string name="proxy_applied_off">Proxy dimatikan.</string>
+    <string name="proxy_auth_failed">Login proxy ditolak. Periksa username dan password proxy.</string>
+    <string name="proxy_unsupported">Android System WebView di HP ini belum mendukung proxy. Perbarui lewat Play Store.</string>
+
+    <string name="net_title">VPN &amp; cek IP</string>
+    <string name="net_vpn">VPN di HP</string>
+    <string name="net_proxy">Proxy aplikasi</string>
+    <string name="net_on">Aktif</string>
+    <string name="net_off">Mati</string>
+    <string name="net_ip_title">IP yang terlihat oleh situs</string>
+    <string name="net_ip_hint">Ketuk tombol di bawah untuk mengecek.</string>
+    <string name="net_checking">Mengecek…</string>
+    <string name="net_check_ip">Cek IP sekarang</string>
+    <string name="net_ip_result">IP: %1$s\nLokasi: %2$s\nJaringan: %3$s</string>
+    <string name="net_ip_failed">Gagal mengecek IP (%1$s). Periksa proxy/VPN atau koneksi internet.</string>
+    <string name="net_vpn_apps">Aplikasi VPN di HP ini</string>
+    <string name="net_no_vpn_apps">Tidak ada aplikasi VPN yang terdeteksi.</string>
+    <string name="net_open_app">Buka %1$s</string>
+    <string name="net_vpn_settings">Buka pengaturan VPN Android</string>
+    <string name="net_note">VPN dinyalakan dari aplikasi VPN-nya (misalnya Ninja VPN). Jika VPN dan proxy sama-sama aktif, lalu lintas akun lewat VPN dulu, lalu ke proxy. Cek IP memakai layanan ipinfo.io.</string>
     <string name="menu_copy_device">Salin kode perangkat</string>
     <string name="menu_about">Tentang aplikasi</string>
     <string name="about_text">Versi %1$s\n\nTiap akun berjalan di profil terpisah, jadi cookie dan login tidak saling tercampur.\n\n%2$s</string>
