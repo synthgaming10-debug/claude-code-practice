@@ -86,4 +86,27 @@ class ScreenshotTest {
         ShadowLooper.idleMainLooper()
         save(ShadowDialog.getLatestDialog().window!!.decorView, "4-vpn")
     }
+
+    @Test
+    fun chat() {
+        val now = System.currentTimeMillis()
+        val msgs = JSONArray()
+        fun msg(id: Long, author: String, name: String, color: Long, text: String, state: String = "DONE") {
+            msgs.put(JSONObject().put("id", id).put("author", author).put("name", name).put("color", color.toInt())
+                .put("text", text).put("time", now).put("state", state))
+        }
+        msg(1, "user", "Kamu", 0xFF0F766E, "Ide nama untuk toko kopi kecil di Bandung? Saling kasih masukan ya.")
+        msg(2, "acc:a1", "Muse - b3", 0xFF0D9488, "Coba \"Seduh Lembang\": dekat dengan suasana sejuk Bandung dan mudah diingat.")
+        msg(3, "bot:k1", "Analis", 0xFF7C3AED, "Setuju dengan Muse - b3 soal nuansa lokal. Tapi \"Lembang\" bisa membatasi jika nanti buka cabang. Alternatif: \"Seduh Priangan\".")
+        msg(4, "acc:a2", "Muse - tj", 0xFF0284C7, "", "PENDING")
+        val bots = JSONArray().put(JSONObject().put("id", "k1").put("name", "Analis").put("base", "https://api.openai.com/v1")
+            .put("key", "").put("model", "gpt-4o-mini").put("persona", "").put("color", 0xFF7C3AED.toInt()))
+        RuntimeEnvironment.getApplication().getSharedPreferences("chat", Context.MODE_PRIVATE).edit()
+            .putString("members", JSONArray(listOf("acc:a1", "acc:a2", "bot:k1")).toString())
+            .putString("bots", bots.toString()).putString("messages", msgs.toString()).commit()
+        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        act.showChat()
+        ShadowLooper.idleMainLooper()
+        save(act.window.decorView, "5-ruang-chat")
+    }
 }

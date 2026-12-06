@@ -171,4 +171,73 @@
     <string name="no_app_for_link">Tidak ada aplikasi untuk membuka tautan ini.</string>
     <string name="download_started">Mengunduh %1$s…</string>
     <string name="download_failed">Unduhan tidak bisa dimulai.</string>
+
+    <!-- Ruang Chat -->
+    <string name="menu_chat">Ruang Chat (akun AI ngobrol bareng)</string>
+    <string name="chat_card_title">Ruang Chat</string>
+    <string name="chat_card_text">Satukan akun AI dan bot API dalam satu obrolan. Mereka bisa saling menanggapi.</string>
+    <string name="chat_title">Ruang Chat</string>
+    <string name="chat_subtitle">%1$d peserta · %2$s</string>
+    <string name="chat_no_members">Belum ada peserta</string>
+    <string name="chat_members">Atur peserta</string>
+    <string name="chat_members_empty">Belum ada akun yang bisa dipakai. Tambahkan akun AI (mis. ChatGPT, Gemini, Meta AI) di beranda, atau tambah bot API.</string>
+    <string name="chat_add_member">+ Peserta</string>
+    <string name="chat_tag_web">WEB</string>
+    <string name="chat_tag_api">API</string>
+    <string name="chat_hint">Tulis pesan… (@nama untuk peserta tertentu)</string>
+    <string name="chat_send">Kirim</string>
+    <string name="chat_stop">Hentikan</string>
+    <string name="chat_continue">↻ Lanjutkan diskusi</string>
+    <string name="chat_you">Kamu</string>
+    <string name="chat_typing">sedang menulis…</string>
+    <string name="chat_cancelled">(dibatalkan)</string>
+    <string name="chat_view">Lihat</string>
+    <string name="chat_retry">Ulangi</string>
+    <string name="chat_open_account">Buka halaman akun</string>
+    <string name="chat_edit_bot">Ubah bot API</string>
+    <string name="chat_remove_member">Keluarkan dari Ruang Chat</string>
+    <string name="chat_add_bot">+ Bot API</string>
+    <string name="chat_mode_menu">Mode: %1$s</string>
+    <string name="chat_mode_title">Mode obrolan</string>
+    <string name="chat_reset_context">Kirim ulang konteks ke semua peserta</string>
+    <string name="chat_reset_done">Giliran berikutnya akan menyertakan pesan-pesan terakhir.</string>
+    <string name="chat_clear">Hapus percakapan</string>
+    <string name="chat_clear_msg">Riwayat di Ruang Chat dihapus. Percakapan di situs masing-masing akun tetap ada.</string>
+    <string name="chat_help">Cara kerja</string>
+    <string name="chat_help_text">Peserta WEB adalah akun AI yang sudah login di aplikasi ini. Ruang Chat mengetik pesan ke halaman chat akun itu di latar, menunggu jawabannya, lalu menampilkannya di sini. Tiap peserta juga diberi tahu apa yang dikatakan peserta lain.
+
+Peserta API memakai API key milikmu sendiri (OpenAI, OpenRouter, Groq, Gemini, DeepSeek, atau layanan lain yang kompatibel OpenAI).
+
+Mode:
+• Bergiliran: menjawab satu per satu, yang belakangan melihat jawaban sebelumnya.
+• Serentak: semua menjawab sekaligus tanpa melihat jawaban lain.
+• Tinjau: peserta pertama menjawab, sisanya mengoreksi.
+
+Tulis @nama untuk bertanya ke peserta tertentu. Ketuk "Lanjutkan diskusi" agar mereka saling menanggapi lagi.
+
+Peserta WEB masih eksperimental: bergantung pada tampilan situs. Jika situs berubah, pesan bisa gagal terkirim atau jawabannya tidak terbaca. Ketuk "Lihat" untuk membuka halamannya. Maksimal 4 akun WEB sekaligus. Gunakan sewajarnya sesuai aturan tiap situs.</string>
+    <string name="chat_busy">Tunggu giliran selesai atau ketuk tombol stop dulu.</string>
+    <string name="chat_web_limit">Maksimal %1$d akun WEB dalam Ruang Chat.</string>
+    <string name="chat_cannot_open">Akun ini tidak bisa dibuka (terkunci, dihapus, atau WebView belum mendukung).</string>
+    <string name="chat_empty_title">Obrolan bareng akun AI</string>
+    <string name="chat_empty_text">Pilih peserta: akun AI yang sudah login (WEB) atau bot API. Kirim satu pesan, semua peserta menjawab dan bisa saling menanggapi.</string>
+    <string name="chat_pick_members">Pilih peserta</string>
+    <string name="mode_relay">Bergiliran</string>
+    <string name="mode_relay_desc">satu per satu, saling menanggapi</string>
+    <string name="mode_parallel">Serentak</string>
+    <string name="mode_parallel_desc">semua menjawab sendiri-sendiri</string>
+    <string name="mode_review">Tinjau</string>
+    <string name="mode_review_desc">yang pertama menjawab, lainnya mengoreksi</string>
+    <string name="bot_provider">Penyedia</string>
+    <string name="bot_name">Nama di Ruang Chat</string>
+    <string name="bot_name_hint">contoh: Analis</string>
+    <string name="bot_url">Base URL (kompatibel OpenAI)</string>
+    <string name="bot_key">API key</string>
+    <string name="bot_model">Model</string>
+    <string name="bot_persona">Peran/kepribadian (opsional)</string>
+    <string name="bot_persona_hint">contoh: Kamu kritis dan suka mencari celah argumen.</string>
+    <string name="bot_note">API key disimpan di HP ini saja dan hanya dikirim ke alamat di atas. Biaya pemakaian ditagih penyedia API. Proxy aplikasi tidak berlaku untuk bot API.</string>
+    <string name="bot_err_name">Isi nama.</string>
+    <string name="bot_err_url">Alamat harus diawali https://</string>
+    <string name="bot_err_model">Isi nama model.</string>
 </resources>

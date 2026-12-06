@@ -8,6 +8,7 @@ APK siap pasang: [`rilis/RuangAkun-1.2.0.apk`](rilis/RuangAkun-1.2.0.apk). Butuh
 
 <img src="docs/tampilan-beranda.png" width="280" alt="Layar daftar akun"> <img src="docs/tampilan-premium.png" width="280" alt="Layar Premium">
 <img src="docs/tampilan-proxy.png" width="280" alt="Pengaturan proxy"> <img src="docs/tampilan-vpn.png" width="280" alt="VPN dan cek IP">
+<img src="docs/tampilan-ruang-chat.png" width="280" alt="Ruang Chat">
 
 ## Fitur
 
@@ -23,6 +24,15 @@ APK siap pasang: [`rilis/RuangAkun-1.2.0.apk`](rilis/RuangAkun-1.2.0.apk). Butuh
   Saat proxy aktif, halaman ditahan sampai proxy siap dan tidak ada jalur langsung, jadi IP asli tidak bocor.
 - **VPN & cek IP** (menu ☰): status VPN HP dan proxy, cek IP/lokasi yang terlihat oleh situs (lewat ipinfo.io),
   dan tombol pintas ke aplikasi VPN yang terpasang (misalnya Ninja VPN).
+- **Ruang Chat** (kartu di beranda atau menu ☰): beberapa peserta dalam satu obrolan.
+  - Peserta **WEB** = akun AI yang sudah login di aplikasi. Pesan diketik otomatis ke halaman chat akun itu di latar,
+    lalu balasannya dibaca dan ditampilkan. Tiap peserta diberi tahu apa yang dikatakan peserta lain sejak gilirannya terakhir.
+    Eksperimental: bergantung pada tampilan situs (selektor ada di `ChatAgents.kt`). Maksimal 4 akun WEB.
+  - Peserta **API** = bot dengan API key sendiri (OpenAI, OpenRouter, Groq, Gemini, DeepSeek, atau API lain yang kompatibel OpenAI).
+  - Mode **Bergiliran**, **Serentak**, dan **Tinjau**; `@nama` untuk bertanya ke peserta tertentu; tombol **Lanjutkan diskusi**
+    agar peserta saling menanggapi lagi.
+  - Pola mode, ringkasan konteks, dan sebagian selektor situs diadaptasi dari
+    [multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager) (Apache-2.0).
 - Maksimal 5 akun tetap terbuka di latar; yang paling lama tidak dipakai ditutup otomatis agar HP tidak berat.
 - Halaman terakhir tiap akun diingat. Unggah file, unduh file (dengan cookie akun), dan tautan `intent:`/`whatsapp:` didukung.
 - Versi gratis: 2 akun pertama terbuka. Premium Bulanan atau Lifetime membuka semua akun.

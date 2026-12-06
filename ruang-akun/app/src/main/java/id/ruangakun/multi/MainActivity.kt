@@ -64,7 +64,7 @@ class MainActivity : Activity() {
         SOCIAL(R.string.tab_social), OTHER(R.string.tab_other)
     }
 
-    private lateinit var store: AccountStore
+    internal lateinit var store: AccountStore
     lateinit var license: LicenseManager
         private set
     var status: LicenseManager.Status = LicenseManager.Status(LicenseManager.Plan.FREE, null, false, false)
@@ -81,6 +81,11 @@ class MainActivity : Activity() {
     private var multiProfile = false
     /** Akun yang sedang tampil di layar browser; null = layar daftar akun. */
     private var currentId: String? = null
+    /** Kembali ke Ruang Chat (bukan beranda) saat menutup akun yang dibuka dari sana. */
+    private var returnToChat = false
+    /** Akun yang sedang dipakai Ruang Chat: jangan ditutup otomatis. */
+    internal var pinnedIds: Set<String> = emptySet()
+    internal lateinit var chatRoom: ChatRoom
 
     private lateinit var root: FrameLayout
 
@@ -131,6 +136,8 @@ class MainActivity : Activity() {
         browserScreen = buildBrowser()
         root.addView(homeScreen, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(browserScreen, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        chatRoom = ChatRoom(this)
+        root.addView(chatRoom.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(root)
         setupWindow()
 
@@ -271,6 +278,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        chatRoom.stop()
         webViews.values.forEach { it.destroy() }
         webViews.clear()
         super.onDestroy()
@@ -282,8 +290,9 @@ class MainActivity : Activity() {
     private fun handleBack() {
         val wv = currentId?.let { webViews[it] }
         when {
+            chatRoom.view.visibility == View.VISIBLE -> leaveChat()
             wv != null && wv.canGoBack() -> wv.goBack()
-            currentId != null -> showHome()
+            currentId != null -> leaveBrowser()
             query.isNotEmpty() -> searchField.setText("")
             else -> moveTaskToBack(true)
         }
@@ -321,16 +330,16 @@ class MainActivity : Activity() {
     fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     fun color(id: Int) = getColor(id)
 
-    private fun rounded(fill: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
+    internal fun rounded(fill: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
         cornerRadius = dp(radius).toFloat()
         setColor(fill)
         if (stroke != null) setStroke(dp(1), stroke)
     }
 
-    private fun ripple(content: Drawable, radius: Int): Drawable =
+    internal fun ripple(content: Drawable, radius: Int): Drawable =
         RippleDrawable(ColorStateList.valueOf(0x1F0F766E), content, rounded(Color.BLACK, radius))
 
-    private fun text(s: CharSequence, size: Float, colorRes: Int, bold: Boolean = false) = TextView(this).apply {
+    internal fun text(s: CharSequence, size: Float, colorRes: Int, bold: Boolean = false) = TextView(this).apply {
         text = s
         textSize = size
         setTextColor(color(colorRes))
@@ -338,7 +347,7 @@ class MainActivity : Activity() {
         includeFontPadding = false
     }
 
-    private fun icon(res: Int, tint: Int, sizeDp: Int, desc: Int?, pad: Int = 10, onClick: (() -> Unit)? = null) =
+    internal fun icon(res: Int, tint: Int, sizeDp: Int, desc: Int?, pad: Int = 10, onClick: (() -> Unit)? = null) =
         ImageView(this).apply {
             setImageResource(res)
             imageTintList = ColorStateList.valueOf(tint)
@@ -352,7 +361,7 @@ class MainActivity : Activity() {
         }
 
     /** Kotak huruf awal berwarna sebagai pengganti logo. */
-    private fun avatar(label: String, tint: Int, sizeDp: Int, soft: Boolean) = TextView(this).apply {
+    internal fun avatar(label: String, tint: Int, sizeDp: Int, soft: Boolean) = TextView(this).apply {
         text = label.trim().firstOrNull()?.uppercase() ?: "?"
         gravity = Gravity.CENTER
         typeface = Typeface.DEFAULT_BOLD
@@ -368,7 +377,7 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
     }
 
-    private fun gradient(radius: Int) = GradientDrawable(
+    internal fun gradient(radius: Int) = GradientDrawable(
         GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(color(R.color.accent), color(R.color.accent_2))
     ).apply { cornerRadius = dp(radius).toFloat() }
 
@@ -558,6 +567,11 @@ class MainActivity : Activity() {
                 getString(R.string.notice_expired_text, license.freeLimit), true) { showPremium(null) })
         }
 
+        if (query.isBlank()) {
+            homeList.addView(notice("💬", getString(R.string.chat_card_title), getString(R.string.chat_card_text), false) {
+                showChat()
+            })
+        }
         if (store.accounts.isEmpty()) {
             homeList.addView(emptyCard())
             return
@@ -767,6 +781,8 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         currentId = null
+        returnToChat = false
+        chatRoom.view.visibility = View.GONE
         browserScreen.visibility = View.GONE
         homeScreen.visibility = View.VISIBLE
         root.setBackgroundColor(color(R.color.bg))
@@ -776,6 +792,7 @@ class MainActivity : Activity() {
 
     private fun showAppMenu() {
         val items = mutableListOf<Pair<String, () -> Unit>>(
+            getString(R.string.menu_chat) to { showChat() },
             getString(R.string.menu_premium) to { showPremium(null) },
             getString(R.string.menu_proxy) to { network.showProxyDialog() },
         )
@@ -820,7 +837,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(6), dp(4), dp(6))
         }
-        bar.addView(icon(R.drawable.ic_back, color(R.color.text), 44, R.string.back_desc, 10) { showHome() })
+        bar.addView(icon(R.drawable.ic_back, color(R.color.text), 44, R.string.back_desc, 10) { leaveBrowser() })
         val who = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -881,7 +898,7 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- akun
 
-    private fun isLocked(acc: Account): Boolean =
+    internal fun isLocked(acc: Account): Boolean =
         !status.unlimited && store.accounts.indexOf(acc) >= license.freeLimit
 
     /** Hitung ulang status lisensi; tutup WebView akun yang kini terkunci. */
@@ -917,9 +934,47 @@ class MainActivity : Activity() {
         updateBar(acc)
         progress.visibility = if (wv.progress in 1..99) View.VISIBLE else View.INVISIBLE
         homeScreen.visibility = View.GONE
+        chatRoom.view.visibility = View.GONE
         browserScreen.visibility = View.VISIBLE
         root.setBackgroundColor(color(R.color.surface))
     }
+
+    // ---------------------------------------------------------------- Ruang Chat
+
+    fun showChat() {
+        currentId = null
+        returnToChat = false
+        hideKeyboard(searchField)
+        homeScreen.visibility = View.GONE
+        // INVISIBLE (bukan GONE): halaman akun peserta tetap punya ukuran layar agar bisa diketik otomatis.
+        browserScreen.visibility = View.INVISIBLE
+        for (id in pinnedIds) webViews[id]?.visibility = View.VISIBLE
+        chatRoom.view.visibility = View.VISIBLE
+        root.setBackgroundColor(color(R.color.surface))
+        chatRoom.render()
+    }
+
+    fun leaveChat() {
+        hideKeyboard(chatRoom.view)
+        showHome()
+    }
+
+    fun openAccountFromChat(acc: Account) {
+        openAccount(acc)
+        if (currentId == acc.id) returnToChat = true
+    }
+
+    private fun leaveBrowser() = if (returnToChat) showChat() else showHome()
+
+    /** WebView akun untuk Ruang Chat; dibuat di latar jika belum terbuka. */
+    internal fun chatWebView(acc: Account): WebView? {
+        if (!multiProfile || isLocked(acc) || store.find(acc.id) == null) return null
+        val wv = webViews[acc.id] ?: createWebView(acc)
+        if (currentId == null) wv.visibility = View.VISIBLE
+        return wv
+    }
+
+    internal fun liveWebView(id: String): WebView? = webViews[id]
 
     private fun goHome() {
         val acc = store.find(currentId) ?: return
@@ -929,7 +984,8 @@ class MainActivity : Activity() {
     private fun createWebView(acc: Account): WebView {
         // Batasi jumlah akun yang tetap hidup di latar agar HP tidak kehabisan memori.
         while (webViews.size >= MAX_ALIVE) {
-            val oldest = store.accounts.filter { it.id in webViews && it.id != acc.id }.minByOrNull { it.lastOpened } ?: break
+            val oldest = store.accounts.filter { it.id in webViews && it.id != acc.id && it.id !in pinnedIds }
+                .minByOrNull { it.lastOpened } ?: break
             destroyWebView(oldest)
         }
         ProfileStore.getInstance().getOrCreateProfile(acc.profileName)
