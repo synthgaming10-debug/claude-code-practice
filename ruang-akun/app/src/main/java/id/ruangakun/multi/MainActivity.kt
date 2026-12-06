@@ -930,6 +930,8 @@ class MainActivity : Activity() {
         store.activeId = acc.id
         val wv = webViews[acc.id] ?: createWebView(acc)
         webViews.values.forEach { it.visibility = if (it === wv) View.VISIBLE else View.GONE }
+        wv.isFocusable = true
+        wv.isFocusableInTouchMode = true
         currentId = acc.id
         updateBar(acc)
         progress.visibility = if (wv.progress in 1..99) View.VISIBLE else View.INVISIBLE
@@ -946,9 +948,10 @@ class MainActivity : Activity() {
         returnToChat = false
         hideKeyboard(searchField)
         homeScreen.visibility = View.GONE
-        // INVISIBLE (bukan GONE): halaman akun peserta tetap punya ukuran layar agar bisa diketik otomatis.
-        browserScreen.visibility = View.INVISIBLE
-        for (id in pinnedIds) webViews[id]?.visibility = View.VISIBLE
+        // Halaman akun peserta tetap "tampil" di balik Ruang Chat (tertutup, tidak bisa disentuh)
+        // agar situs tidak menunda pengiriman dan animasi seperti saat halaman disembunyikan.
+        browserScreen.visibility = View.VISIBLE
+        for (id in pinnedIds) webViews[id]?.let { keepAlive(it) }
         chatRoom.view.visibility = View.VISIBLE
         root.setBackgroundColor(color(R.color.surface))
         chatRoom.render()
@@ -970,8 +973,16 @@ class MainActivity : Activity() {
     internal fun chatWebView(acc: Account): WebView? {
         if (!multiProfile || isLocked(acc) || store.find(acc.id) == null) return null
         val wv = webViews[acc.id] ?: createWebView(acc)
-        if (currentId == null) wv.visibility = View.VISIBLE
+        if (currentId == null) keepAlive(wv)
         return wv
+    }
+
+    private fun keepAlive(wv: WebView) {
+        wv.visibility = View.VISIBLE
+        // Jangan sampai halaman di latar merebut keyboard dari kolom Ruang Chat.
+        wv.isFocusable = false
+        wv.isFocusableInTouchMode = false
+        wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
     }
 
     internal fun liveWebView(id: String): WebView? = webViews[id]

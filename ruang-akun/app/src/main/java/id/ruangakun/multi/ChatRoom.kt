@@ -54,6 +54,7 @@ class ChatRoom(private val act: MainActivity) {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(act.color(R.color.bg))
             visibility = View.GONE
+            isClickable = true // tahan sentuhan agar tidak tembus ke halaman akun di belakang
         }
         // Bilah atas
         val bar = LinearLayout(act).apply {

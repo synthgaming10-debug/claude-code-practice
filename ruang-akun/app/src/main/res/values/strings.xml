@@ -215,7 +215,7 @@ Mode:
 
 Tulis @nama untuk bertanya ke peserta tertentu. Ketuk "Lanjutkan diskusi" agar mereka saling menanggapi lagi.
 
-Peserta WEB masih eksperimental: bergantung pada tampilan situs. Jika situs berubah, pesan bisa gagal terkirim atau jawabannya tidak terbaca. Ketuk "Lihat" untuk membuka halamannya. Maksimal 4 akun WEB sekaligus. Gunakan sewajarnya sesuai aturan tiap situs.</string>
+Peserta WEB masih eksperimental: bergantung pada tampilan situs. Jika situs berubah, pesan bisa gagal terkirim atau jawabannya tidak terbaca. Ketuk "Lihat" untuk membuka halamannya. Maksimal 4 akun WEB sekaligus.\n\nAgar cepat: biarkan layar Ruang Chat tetap terbuka saat menunggu (jika aplikasi ditinggal atau layar mati, situs ikut melambat), dan pakai mode Serentak jika peserta tidak perlu saling menunggu. Gunakan sewajarnya sesuai aturan tiap situs.</string>
     <string name="chat_busy">Tunggu giliran selesai atau ketuk tombol stop dulu.</string>
     <string name="chat_web_limit">Maksimal %1$d akun WEB dalam Ruang Chat.</string>
     <string name="chat_cannot_open">Akun ini tidak bisa dibuka (terkunci, dihapus, atau WebView belum mendukung).</string>

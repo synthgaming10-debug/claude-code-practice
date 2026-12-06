@@ -252,7 +252,7 @@ class WebAgent(
         }
     }, ms)
 
-    private fun state(cb: (JSONObject) -> Unit) = js("state", "") { s ->
+    private fun state(cb: (JSONObject) -> Unit) = js("state", closingLine) { s ->
         cb(runCatching { JSONObject(s) }.getOrElse { JSONObject() })
     }
 
@@ -275,14 +275,14 @@ class WebAgent(
     private fun fill() {
         js("fill", prompt) { r ->
             if (r != "ok") { fail("Tidak bisa mengetik di halaman ini."); return@js }
-            later(700) { submit(preferEnter = adapter.enterSubmit) }
+            later(400) { submit(preferEnter = adapter.enterSubmit) }
         }
     }
 
     private fun submit(preferEnter: Boolean) {
         sendTries++
         js(if (preferEnter) "enter" else "submit", "") {
-            later(1800) {
+            later(1200) {
                 state { st ->
                     val left = st.optInt("left")
                     when {
@@ -295,37 +295,49 @@ class WebAgent(
         }
     }
 
-    /** Tahap 3: tunggu balasan selesai (tidak berubah beberapa detik dan tombol stop hilang). */
+    /**
+     * Tahap 3: tunggu balasan selesai. Label status situs ("Still sending", "Muse is idle", …) dibuang
+     * dulu; teks yang tersisa baru dianggap jawaban. Selesai jika teks tidak berubah dan situs tidak sibuk.
+     */
     private fun poll() {
         later(POLL_MS) {
             state { st ->
-                var text = ""
                 val count = st.optInt("count")
                 val last = st.optString("last")
-                if (count > baseCount || (last.isNotEmpty() && last != baseLast)) text = last
-                if (count == 0 && baseCount == 0) {
-                    // Situs tanpa selektor balasan: ambil teks halaman setelah baris penutup prompt.
-                    js("after", closingLine) { after -> evaluate(after, st.optBoolean("busy")) }
-                } else evaluate(text, st.optBoolean("busy"))
+                val fromList = if (count > baseCount || (last.isNotEmpty() && last != baseLast)) last else ""
+                var parsed = ReplyText.clean(fromList, prompt)
+                if (parsed.text.isEmpty()) {
+                    // Selektor balasan tidak cocok: pakai teks halaman setelah baris penutup prompt.
+                    val after = ReplyText.clean(st.optString("after"), prompt)
+                    parsed = ReplyText.Parsed(after.text, parsed.busy || after.busy, parsed.idle || after.idle)
+                }
+                evaluate(parsed, st.optBoolean("busy") || parsed.busy)
             }
         }
     }
 
-    private fun evaluate(text: String, busy: Boolean) {
+    private fun evaluate(p: ReplyText.Parsed, busy: Boolean) {
         val elapsed = System.currentTimeMillis() - startedAt
+        val text = p.text
         if (text.isNotEmpty() && text == candidate) stableTicks++ else stableTicks = 0
         if (text.isNotEmpty() && text != candidate) { candidate = text; partial(text) }
+        val finished = candidate.isNotEmpty() && (
+            (!busy && p.idle && stableTicks >= 1) ||   // situs menampilkan "idle" setelah ada jawaban
+            (!busy && stableTicks >= STABLE_TICKS) ||
+            stableTicks >= STABLE_TICKS_BUSY)
         when {
-            candidate.isNotEmpty() && ((!busy && stableTicks >= 2) || stableTicks >= 10) -> done(candidate)
+            finished -> done(candidate)
             elapsed > REPLY_TIMEOUT ->
                 if (candidate.isNotEmpty()) done(candidate + "\n\n(dipotong: jawaban terlalu lama)")
-                else fail("Tidak ada balasan dalam ${REPLY_TIMEOUT / 60_000} menit. Buka akun ini untuk melihat.")
+                else fail("Tidak ada balasan dalam ${REPLY_TIMEOUT / 60_000} menit. Ketuk Lihat untuk memeriksa halamannya.")
             else -> poll()
         }
     }
 
     companion object {
-        private const val POLL_MS = 1500L
+        private const val POLL_MS = 1000L
+        private const val STABLE_TICKS = 3
+        private const val STABLE_TICKS_BUSY = 15
         private const val LOAD_TIMEOUT = 40_000L
         private const val REPLY_TIMEOUT = 240_000L
 
@@ -339,7 +351,9 @@ class WebAgent(
             var c = last(cfg.composer);
             if (action==='state') {
               var r = all(cfg.reply).map(function(e){ return (e.innerText||'').trim(); }).filter(function(t){ return t.length>0; });
-              return JSON.stringify({ ready: !!c, busy: !!last(cfg.stop), count: r.length, last: r.length ? r[r.length-1] : '', left: val(c).length });
+              var body = (document.body && document.body.innerText) || '', k = body.lastIndexOf(text);
+              var after = k < 0 ? '' : body.substring(k + text.length).trim().slice(0, 8000);
+              return JSON.stringify({ ready: !!c, busy: !!last(cfg.stop), count: r.length, last: r.length ? r[r.length-1] : '', left: val(c).length, after: after });
             }
             if (action==='fill') {
               if (!c) return 'none';
@@ -365,10 +379,6 @@ class WebAgent(
               c.dispatchEvent(new KeyboardEvent('keydown', o)); c.dispatchEvent(new KeyboardEvent('keypress', o));
               c.dispatchEvent(new KeyboardEvent('keyup', o));
               return 'enter';
-            }
-            if (action==='after') {
-              var t = (document.body && document.body.innerText) || '', k = t.lastIndexOf(text);
-              return k < 0 ? '' : t.substring(k + text.length).trim().slice(0, 8000);
             }
             if (action==='stop') { var s = last(cfg.stop); if (s) s.click(); return 'ok'; }
             return '';

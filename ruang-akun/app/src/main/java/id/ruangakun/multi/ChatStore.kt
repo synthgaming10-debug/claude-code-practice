@@ -84,10 +84,17 @@ class ChatStore(ctx: Context) {
                 for (i in 0 until a.length()) {
                     val o = a.getJSONObject(i)
                     // Jawaban yang sedang ditunggu saat aplikasi ditutup dianggap batal.
-                    val st = runCatching { ChatMessage.State.valueOf(o.getString("state")) }.getOrDefault(ChatMessage.State.DONE)
-                    messages += ChatMessage(o.getLong("id"), o.getString("author"), o.getString("name"), o.getInt("color"),
-                        o.getString("text"), o.getLong("time"),
-                        if (st == ChatMessage.State.PENDING) ChatMessage.State.CANCELLED else st)
+                    var st = runCatching { ChatMessage.State.valueOf(o.getString("state")) }.getOrDefault(ChatMessage.State.DONE)
+                    var text = o.getString("text")
+                    val author = o.getString("author")
+                    if (st == ChatMessage.State.PENDING) st = ChatMessage.State.CANCELLED
+                    // Versi 1.3.0 kadang menyimpan label status situs ("Muse is idle") sebagai jawaban.
+                    if (st == ChatMessage.State.DONE && author != ChatPrompt.USER && ReplyText.clean(text).text.isEmpty()) {
+                        st = ChatMessage.State.ERROR
+                        text = STATUS_ONLY
+                    }
+                    messages += ChatMessage(o.getLong("id"), author, o.getString("name"), o.getInt("color"),
+                        text, o.getLong("time"), st)
                 }
             }
             JSONObject(prefs.getString("seen", "{}")).let { o -> o.keys().forEach { seen[it] = o.getLong(it) } }
@@ -119,6 +126,7 @@ class ChatStore(ctx: Context) {
 
     companion object {
         const val MAX_MESSAGES = 200
+        const val STATUS_ONLY = "Jawaban tidak terbaca (hanya label status situs). Ketuk Ulangi."
         fun accKey(id: String) = "acc:$id"
         fun botKey(id: String) = "bot:$id"
     }
