@@ -1,0 +1,11 @@
+{
+  "freeLimit": 2,
+  "priceMonthly": "Rp25.000",
+  "priceLifetime": "Rp99.000",
+  "payBank": "DANA",
+  "payAccount": "085173141079",
+  "payHolder": "Choirul Rizal",
+  "adminWhatsapp": "6285173141079",
+  "licensePublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEx514mHClrM2K1mV12oN7nac0yn7p4DHUN9axM63My+a1pibSQePOJuXiv3yOBbDzNgqGttBWLjuVJCi1HPO/4g==",
+  "deviceSalt": "ruang-akun|windows|v1"
+}

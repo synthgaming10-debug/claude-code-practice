@@ -1,0 +1,62 @@
+{
+  "name": "ruang-akun",
+  "productName": "Ruang Akun",
+  "version": "1.3.1",
+  "description": "Banyak akun, satu aplikasi.",
+  "author": "Ruang Akun",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "node scripts/dist.js"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "id.ruangakun.multi",
+    "productName": "Ruang Akun",
+    "copyright": "Ruang Akun",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**",
+      "assets/**",
+      "config.json",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Ruang Akun",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "artifactName": "RuangAkun-Setup-${version}.exe",
+      "language": "1057",
+      "deleteAppDataOnUninstall": false,
+      "differentialPackage": false
+    },
+    "publish": null
+  }
+}

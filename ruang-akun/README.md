@@ -2,7 +2,9 @@
 
 Satu aplikasi untuk banyak akun. Tiap akun memakai **profil WebView terpisah**, jadi cookie dan login-nya tidak saling tercampur.
 
-APK siap pasang: [`rilis/RuangAkun-1.2.0.apk`](rilis/RuangAkun-1.2.0.apk). Butuh Android 8.0+ dan Android System WebView versi baru.
+APK siap pasang: [`rilis/RuangAkun-1.3.1.apk`](rilis/RuangAkun-1.3.1.apk). Butuh Android 8.0+ dan Android System WebView versi baru.
+
+Ada juga versi Windows (installer .exe) di folder [`windows/`](windows/README.md).
 
 ## Tampilan
 
