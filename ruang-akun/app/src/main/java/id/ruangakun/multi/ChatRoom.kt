@@ -1,10 +1,14 @@
 package id.ruangakun.multi
 
+import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -16,6 +20,7 @@ import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -42,6 +47,10 @@ class ChatRoom(private val act: MainActivity) {
     private val continueBtn: TextView
     private val input: EditText
     private val sendBtn: ImageView
+    /** Lampiran yang akan ikut pesan berikutnya. */
+    private val pending = ArrayList<Attachment>()
+    private val attachRow: LinearLayout
+    private val attachScroll: HorizontalScrollView
 
     private val bubbles = HashMap<Long, TextView>()
     private val active = mutableListOf<ChatAgent>()
@@ -113,6 +122,18 @@ class ChatRoom(private val act: MainActivity) {
             addView(continueBtn)
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
+        // Lampiran yang menunggu dikirim
+        attachRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(act.dp(10), act.dp(8), act.dp(10), 0)
+        }
+        attachScroll = HorizontalScrollView(act).apply {
+            isHorizontalScrollBarEnabled = false
+            setBackgroundColor(act.color(R.color.surface))
+            visibility = View.GONE
+            addView(attachRow)
+        }
+
         // Kolom tulis
         val composer = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -131,6 +152,7 @@ class ChatRoom(private val act: MainActivity) {
             setPadding(act.dp(16), act.dp(11), act.dp(16), act.dp(11))
             background = act.rounded(act.color(R.color.bg), 22, act.color(R.color.stroke))
         }
+        composer.addView(act.icon(R.drawable.ic_attach, act.color(R.color.text_muted), 46, R.string.chat_attach, 11) { pickAttachment() })
         composer.addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         sendBtn = ImageView(act).apply {
             setPadding(act.dp(12), act.dp(12), act.dp(12), act.dp(12))
@@ -143,6 +165,7 @@ class ChatRoom(private val act: MainActivity) {
         composer.addView(sendBtn, LinearLayout.LayoutParams(act.dp(46), act.dp(46)).apply { marginStart = act.dp(8) })
         view.addView(View(act).apply { setBackgroundColor(act.color(R.color.stroke)) },
             LinearLayout.LayoutParams(MATCH_PARENT, act.dp(1)))
+        view.addView(attachScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         view.addView(composer)
     }
 
@@ -242,10 +265,20 @@ class ChatRoom(private val act: MainActivity) {
         }
         bubbles[m.id] = body
         if (mine) {
+            val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+            val images = m.attachments.filter { it.kind == Attachment.Kind.IMAGE }
+            if (images.isNotEmpty()) col.addView(thumbs(images), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                bottomMargin = act.dp(4)
+            })
             body.setTextColor(act.color(R.color.on_accent))
             body.setPadding(act.dp(14), act.dp(10), act.dp(14), act.dp(10))
             body.background = act.gradient(18)
-            row.addView(body)
+            if (body.text.isNotEmpty()) col.addView(body, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            val actions = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END; setPadding(0, act.dp(2), act.dp(2), 0) }
+            if (m.text.isNotEmpty()) actions.addView(action(R.string.copy) { act.copy(m.text) })
+            if (!running) actions.addView(action(R.string.chat_edit) { editMessage(m) })
+            if (actions.childCount > 0) col.addView(actions)
+            row.addView(col)
             return row
         }
         row.addView(act.avatar(m.name, m.color, 30, soft = false).apply {
@@ -279,7 +312,32 @@ class ChatRoom(private val act: MainActivity) {
     private fun displayText(m: ChatMessage) = when (m.state) {
         ChatMessage.State.PENDING -> m.text.ifEmpty { act.getString(R.string.chat_typing) }
         ChatMessage.State.CANCELLED -> m.text.ifEmpty { act.getString(R.string.chat_cancelled) }
-        else -> m.text
+        else -> {
+            val files = m.attachments.filter { it.kind == Attachment.Kind.TEXT }.map { it.name } +
+                m.attachments.filter { it.kind == Attachment.Kind.IMAGE }.map { it.name }.filter { it.contains("(hal ") }
+            if (files.isEmpty()) m.text
+            else (if (m.text.isEmpty()) "" else m.text + "\n\n") + "📎 " + files.joinToString("\n📎 ")
+        }
+    }
+
+    /** Baris gambar kecil untuk lampiran foto. */
+    private fun thumbs(images: List<Attachment>) = LinearLayout(act).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.END
+        val size = act.dp(if (images.size == 1) 160 else 72)
+        for (a in images.take(4)) {
+            val bmp = ChatFiles.thumbnail(chat.file(a), size) ?: continue
+            addView(ImageView(act).apply {
+                setImageBitmap(bmp)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = act.rounded(act.color(R.color.stroke), 12)
+                contentDescription = a.name
+            }, LinearLayout.LayoutParams(size, size).apply { marginStart = act.dp(4) })
+        }
+        if (images.size > 4) addView(act.text("+${images.size - 4}", 14f, R.color.text_muted, bold = true).apply {
+            setPadding(act.dp(8), 0, 0, 0)
+        })
     }
 
     private fun textColor(m: ChatMessage) = when (m.state) {
@@ -333,6 +391,7 @@ class ChatRoom(private val act: MainActivity) {
             act.getString(R.string.chat_mode_menu, act.getString(chat.mode.label)) to { showModes() },
             act.getString(R.string.chat_members) to { showMembers() },
             act.getString(R.string.chat_add_bot) to { showBotDialog(null) },
+            act.getString(if (chat.instruction.isBlank()) R.string.chat_instruction else R.string.chat_instruction_set) to { showInstruction() },
             act.getString(R.string.chat_reset_context) to {
                 chat.seen.clear(); chat.save()
                 Toast.makeText(act, R.string.chat_reset_done, Toast.LENGTH_SHORT).show()
@@ -342,6 +401,33 @@ class ChatRoom(private val act: MainActivity) {
         )
         AlertDialog.Builder(act)
             .setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }
+            .show()
+    }
+
+    /** Instruksi ruang: berlaku untuk semua peserta (bot API & akun web). */
+    private fun showInstruction() {
+        val f = EditText(act).apply {
+            setText(chat.instruction)
+            hint = act.getString(R.string.chat_instruction_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 3
+            maxLines = 8
+            textSize = 15f
+        }
+        val box = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(act.dp(22), act.dp(4), act.dp(22), act.dp(4))
+            addView(act.text(act.getString(R.string.chat_instruction_note), 13f, R.color.text_muted).apply {
+                setLineSpacing(0f, 1.2f); setPadding(act.dp(4), act.dp(4), 0, act.dp(8))
+            })
+            addView(f)
+        }
+        AlertDialog.Builder(act)
+            .setTitle(R.string.chat_instruction)
+            .setView(ScrollView(act).apply { addView(box) })
+            .setPositiveButton(R.string.save) { _, _ -> chat.instruction = f.text.toString().trim(); chat.save() }
+            .setNeutralButton(R.string.delete) { _, _ -> chat.instruction = ""; chat.save() }
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -462,6 +548,26 @@ class ChatRoom(private val act: MainActivity) {
         box.addView(label(R.string.bot_url)); box.addView(urlF)
         box.addView(label(R.string.bot_key)); box.addView(keyF)
         box.addView(label(R.string.bot_model)); box.addView(modelF)
+        box.addView(act.text(act.getString(R.string.bot_fetch_models), 13f, R.color.accent, bold = true).apply {
+            setPadding(act.dp(12), act.dp(8), act.dp(12), act.dp(8))
+            background = act.ripple(act.rounded(act.color(R.color.accent_soft), 16), 16)
+            setOnClickListener {
+                val url = urlF.text.toString().trim()
+                if (!url.startsWith("https://", true)) { urlF.error = act.getString(R.string.bot_err_url); return@setOnClickListener }
+                isEnabled = false
+                text = act.getString(R.string.bot_fetching)
+                val key = keyF.text.toString()
+                Thread {
+                    val r = ApiAgent.fetchModels(url, key)
+                    act.runOnUiThread {
+                        isEnabled = true
+                        text = act.getString(R.string.bot_fetch_models)
+                        r.onSuccess { list -> pickModel(list) { modelF.setText(it); modelF.setSelection(it.length) } }
+                        r.onFailure { Toast.makeText(act, act.getString(R.string.bot_fetch_failed, it.message), Toast.LENGTH_LONG).show() }
+                    }
+                }.start()
+            }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = act.dp(6) })
         box.addView(label(R.string.bot_persona)); box.addView(personaF)
         box.addView(act.text(act.getString(R.string.bot_note), 12f, R.color.text_muted).apply {
             setLineSpacing(0f, 1.2f); setPadding(act.dp(4), act.dp(10), 0, act.dp(8))
@@ -503,17 +609,142 @@ class ChatRoom(private val act: MainActivity) {
         dialog.show()
     }
 
+    /** Daftar model dengan kolom cari (OpenRouter punya ratusan model). */
+    private fun pickModel(models: List<String>, onPick: (String) -> Unit) {
+        val adapter = ArrayAdapter(act, android.R.layout.simple_list_item_1, ArrayList(models))
+        val filter = EditText(act).apply {
+            hint = act.getString(R.string.bot_search_model, models.size)
+            setSingleLine()
+            textSize = 15f
+        }
+        val list = ListView(act).apply { this.adapter = adapter }
+        val box = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(act.dp(18), act.dp(4), act.dp(18), 0)
+            addView(filter)
+            addView(list, LinearLayout.LayoutParams(MATCH_PARENT, act.dp(360)))
+        }
+        val dialog = AlertDialog.Builder(act)
+            .setTitle(R.string.bot_model)
+            .setView(box)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        filter.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(e: Editable?) { adapter.filter.filter(e) }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        list.setOnItemClickListener { _, _, pos, _ -> adapter.getItem(pos)?.let(onPick); dialog.dismiss() }
+        dialog.show()
+    }
+
+    // ---------------------------------------------------------------- lampiran
+
+    private fun pickAttachment() {
+        if (pending.size >= MAX_ATTACH) {
+            Toast.makeText(act, act.getString(R.string.chat_attach_limit, MAX_ATTACH), Toast.LENGTH_SHORT).show(); return
+        }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "application/pdf", "text/*", "application/json"))
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        runCatching { act.startActivityForResult(intent, REQ_ATTACH) }
+            .onFailure { Toast.makeText(act, R.string.backup_no_picker, Toast.LENGTH_SHORT).show() }
+    }
+
+    /** true jika hasil ini milik Ruang Chat. */
+    fun onActivityResult(req: Int, result: Int, data: Intent?): Boolean {
+        if (req != REQ_ATTACH) return false
+        if (result != Activity.RESULT_OK || data == null) return true
+        val uris = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
+        Toast.makeText(act, R.string.chat_attach_reading, Toast.LENGTH_SHORT).show()
+        Thread {
+            val added = ArrayList<Attachment>()
+            val errors = ArrayList<String>()
+            for (u in uris.take(MAX_ATTACH)) {
+                runCatching { ChatFiles.import(act, u, chat.filesDir) }
+                    .onSuccess { added += it }
+                    .onFailure { errors += ChatFiles.displayName(act, u) + ": " + it.message }
+            }
+            act.runOnUiThread {
+                pending += added
+                while (pending.size > MAX_ATTACH) chat.file(pending.removeAt(pending.size - 1)).delete()
+                renderPending()
+                if (errors.isNotEmpty()) Toast.makeText(act, errors.joinToString("\n"), Toast.LENGTH_LONG).show()
+            }
+        }.start()
+        return true
+    }
+
+    private fun renderPending() {
+        attachRow.removeAllViews()
+        attachScroll.visibility = if (pending.isEmpty()) View.GONE else View.VISIBLE
+        for (a in pending.toList()) {
+            attachRow.addView(LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(act.dp(10), act.dp(4), act.dp(2), act.dp(4))
+                background = act.rounded(act.color(R.color.bg), 16, act.color(R.color.stroke))
+                addView(act.text((if (a.kind == Attachment.Kind.IMAGE) "🖼 " else "📄 ") + a.name, 12f, R.color.text).apply {
+                    setSingleLine(); maxWidth = act.dp(170); ellipsize = TextUtils.TruncateAt.MIDDLE
+                })
+                addView(act.icon(R.drawable.ic_close, act.color(R.color.text_muted), 30, R.string.delete, 7) {
+                    pending.remove(a); chat.file(a).delete(); renderPending()
+                })
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = act.dp(6) })
+        }
+    }
+
     // ---------------------------------------------------------------- menjalankan giliran
 
     private fun send() {
         val text = input.text.toString().trim()
-        if (text.isEmpty()) return
+        if (text.isEmpty() && pending.isEmpty()) return
         val ms = members()
         if (ms.isEmpty()) { showMembers(); return }
         input.setText("")
+        val att = pending.toList()
+        pending.clear()
+        renderPending()
+        dispatch(text, att, ms)
+    }
+
+    /** Ubah pesan sendiri: pesan itu dan semua jawaban sesudahnya dihapus, lalu dikirim ulang. */
+    private fun editMessage(m: ChatMessage) {
+        if (running) return
+        val f = EditText(act).apply {
+            setText(m.text)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            maxLines = 8
+            textSize = 16f
+            setSelection(text.length)
+        }
+        AlertDialog.Builder(act)
+            .setTitle(R.string.chat_edit_title)
+            .setMessage(R.string.chat_edit_note)
+            .setView(LinearLayout(act).apply { setPadding(act.dp(22), 0, act.dp(22), 0); addView(f, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) })
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.chat_resend) { _, _ ->
+                val text = f.text.toString().trim()
+                val ms = members()
+                if (text.isEmpty() && m.attachments.isEmpty()) return@setPositiveButton
+                if (ms.isEmpty()) { showMembers(); return@setPositiveButton }
+                chat.truncateFrom(m, keep = m.attachments)
+                renderMessages(ms)
+                dispatch(text, m.attachments, ms)
+            }
+            .show()
+    }
+
+    private fun dispatch(text: String, att: List<Attachment>, ms: List<Member>) {
         chat.messages += ChatMessage(chat.newId(), ChatPrompt.USER, act.getString(R.string.chat_you),
-            act.color(R.color.accent), text, System.currentTimeMillis(), ChatMessage.State.DONE)
+            act.color(R.color.accent), text, System.currentTimeMillis(), ChatMessage.State.DONE, att)
         chat.save()
+        if (att.any { it.kind == Attachment.Kind.IMAGE } && ms.any { it.isWeb }) {
+            Toast.makeText(act, R.string.chat_images_api_only, Toast.LENGTH_LONG).show()
+        }
         val picked = ChatPrompt.mentioned(text, ms.map { it.key to it.name })
         val targets = if (picked.isEmpty()) ms else ms.filter { it.key in picked }
         when (chat.mode) {
@@ -593,14 +824,15 @@ class ChatRoom(private val act: MainActivity) {
 
         val agent: ChatAgent? = when {
             m.bot != null -> ApiAgent(m.bot,
-                ChatPrompt.apiMessages(m.key, m.name, m.bot.persona, others, lines, role, reviewOf),
+                ChatPrompt.apiMessages(m.key, m.name, m.bot.persona, others, lines, role, reviewOf, chat.instruction),
+                { f -> ChatFiles.dataUrl(java.io.File(chat.filesDir, f)) },
                 onPartial, onDone, onError)
             m.account != null -> {
                 val acc = m.account
                 val wv = act.chatWebView(acc)
                 if (wv == null) null else WebAgent(
                     wv, SiteAdapter.forKey(Sites.key(acc.homeUrl)),
-                    ChatPrompt.webPrompt(m.name, others, ChatPrompt.delta(lines, m.key, chat.seen[m.key]), role, reviewOf),
+                    ChatPrompt.webPrompt(m.name, others, ChatPrompt.delta(lines, m.key, chat.seen[m.key]), role, reviewOf, chat.instruction),
                     ChatPrompt.closingLine(m.name),
                     stillAlive = { act.liveWebView(acc.id) === wv },
                     onPartial, onDone, onError,
@@ -622,5 +854,7 @@ class ChatRoom(private val act: MainActivity) {
 
     companion object {
         const val MAX_WEB = 4
+        const val MAX_ATTACH = 8
+        const val REQ_ATTACH = 47
     }
 }

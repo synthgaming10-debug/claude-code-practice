@@ -52,9 +52,32 @@ class ChatPromptTest {
             Line(3, "bot:x", "Analis", "B1"), Line(4, "user", "Kamu", "Q2"),
         )
         val m = ChatPrompt.apiMessages("bot:x", "Analis", "", listOf("Gemini"), h, Role.RELAY)
-        assertEquals(listOf("system", "user", "assistant", "user"), m.map { it.first })
-        assertTrue(m[1].second.startsWith("Pengguna: Q1\n\nGemini: A1"))
-        assertTrue(m.last().second.startsWith("Pengguna: Q2"))
+        assertEquals(listOf("system", "user", "assistant", "user"), m.map { it.role })
+        assertTrue(m[1].text.startsWith("Pengguna: Q1\n\nGemini: A1"))
+        assertTrue(m.last().text.startsWith("Pengguna: Q2"))
+    }
+
+    @Test fun apiMessagesCarryRoomInstructionAndRecentImagesOnly() {
+        val h = (1..4).map { Line(it.toLong(), "user", "Kamu", "foto $it", images = listOf("a$it.jpg", "b$it.jpg")) }
+        val m = ChatPrompt.apiMessages("bot:x", "Analis", "", emptyList(), h, Role.ANSWER, instruction = "Jawab dalam poin.")
+        assertTrue(m[0].text.contains("Jawab dalam poin."))
+        // Semua pesan pengguna digabung; hanya 6 gambar terakhir yang tersisa.
+        assertEquals(listOf("a2.jpg", "b2.jpg", "a3.jpg", "b3.jpg", "a4.jpg", "b4.jpg"), m.last().images)
+    }
+
+    @Test fun webPromptMentionsImagesItCannotSend() {
+        val p = ChatPrompt.webPrompt("Gemini", emptyList(), listOf(Line(1, "user", "Kamu", "Lihat ini", images = listOf("x.jpg"))),
+            Role.ANSWER, instruction = "Pakai bahasa santai.")
+        assertTrue(p.contains("Instruksi ruang: Pakai bahasa santai."))
+        assertTrue(p.contains("1 gambar terlampir"))
+    }
+
+    @Test fun modelList() {
+        assertEquals("https://api.openai.com/v1/models", ChatPrompt.modelsEndpoint("https://api.openai.com/v1/chat/completions"))
+        assertEquals(listOf("gpt-4o", "gpt-4o-mini"),
+            ChatPrompt.parseModels("{\"data\":[{\"id\":\"gpt-4o-mini\"},{\"id\":\"gpt-4o\"}]}"))
+        assertEquals(listOf("gemini-2.0-flash"), ChatPrompt.parseModels("{\"models\":[{\"name\":\"models/gemini-2.0-flash\"}]}"))
+        assertEquals(emptyList<String>(), ChatPrompt.parseModels("bukan json"))
     }
 
     @Test fun endpointAndSse() {

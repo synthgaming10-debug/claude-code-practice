@@ -56,24 +56,42 @@
     <string name="menu_proxy_on">Proxy: AKTIF (ketuk untuk matikan)</string>
     <string name="menu_proxy_off">Proxy: MATI (ketuk untuk nyalakan)</string>
     <string name="menu_vpn">VPN &amp; cek IP</string>
+    <string name="menu_backup">Cadangan &amp; kunci aplikasi</string>
     <string name="status_proxy">Proxy aktif</string>
 
     <string name="proxy_title">Pengaturan Proxy</string>
     <string name="proxy_paste">Tempel dari clipboard</string>
-    <string name="proxy_paste_failed">Format tidak dikenali. Contoh: host:port:user:pass atau user:pass@host:port</string>
+    <string name="proxy_paste_failed">Format tidak dikenali. Contoh: host:port:user:pass, user:pass@host:port, atau socks5://user:pass@host:port</string>
     <string name="proxy_host">Host proxy</string>
     <string name="proxy_port">Port</string>
     <string name="proxy_user">Username</string>
     <string name="proxy_pass">Password</string>
     <string name="proxy_show_pass">Tampilkan password</string>
     <string name="proxy_enable">Aktifkan proxy</string>
-    <string name="proxy_note">Berlaku untuk semua akun di aplikasi ini (proxy HTTP/HTTPS). Jika proxy mati atau salah, halaman gagal dimuat dan tidak diam-diam memakai IP asli.</string>
-    <string name="proxy_clear">Hapus</string>
+    <string name="proxy_note">Proxy yang aktif berlaku untuk semua akun di aplikasi ini. Mendukung HTTP, SOCKS5 dan SOCKS4, dengan atau tanpa login. Jika proxy mati atau salah, halaman gagal dimuat dan tidak diam-diam memakai IP asli.</string>
     <string name="proxy_err_host">Isi host proxy.</string>
     <string name="proxy_err_port">Port harus angka 1–65535.</string>
     <string name="proxy_applied_on">Proxy aktif. Akun yang terbuka dimuat ulang.</string>
     <string name="proxy_applied_off">Proxy dimatikan.</string>
-    <string name="proxy_auth_failed">Login proxy ditolak. Periksa username dan password proxy.</string>
+    <string name="proxy_start_failed">Proxy lokal gagal dibuka. Halaman tidak akan dimuat sampai proxy diperbaiki atau dimatikan.</string>
+    <string name="proxy_empty">Belum ada proxy. Ketuk "+ Tambah proxy" atau tempel dari clipboard.</string>
+    <string name="proxy_add">+ Tambah proxy</string>
+    <string name="proxy_add_title">Tambah proxy</string>
+    <string name="proxy_edit">Ubah proxy</string>
+    <string name="proxy_use">Pakai proxy ini</string>
+    <string name="proxy_delete_msg">Hapus proxy ini dari daftar?</string>
+    <string name="proxy_pasted_many">%1$d proxy ditambahkan dari clipboard.</string>
+    <string name="proxy_with_login">pakai login</string>
+    <string name="proxy_name">Nama</string>
+    <string name="proxy_name_hint">contoh: Proxy SG</string>
+    <string name="proxy_type">Jenis proxy</string>
+    <string name="proxy_type_auto">Otomatis (deteksi)</string>
+    <string name="proxy_test">Tes</string>
+    <string name="proxy_diagnose">Diagnosa</string>
+    <string name="proxy_speed">Tes kecepatan</string>
+    <string name="proxy_diag_note">Diagnosa memeriksa langkah demi langkah: alamat proxy, koneksi, jenis, login, HTTPS, lalu IP yang terlihat. Cek IP memakai ipwho.is atau ipinfo.io.</string>
+    <string name="proxy_speed_note">Tes kecepatan mengunduh dan mengunggah beberapa MB lewat proxy (server speed.cloudflare.com). Kuota data proxy ikut terpakai.</string>
+    <string name="proxy_check_done">Selesai.</string>
     <string name="proxy_unsupported">Android System WebView di HP ini belum mendukung proxy. Perbarui lewat Play Store.</string>
 
     <string name="net_title">VPN &amp; cek IP</string>
@@ -112,6 +130,8 @@
     <string name="menu_desktop_off">Mode desktop: matikan</string>
     <string name="menu_fav_on">Tandai favorit</string>
     <string name="menu_fav_off">Hapus dari favorit</string>
+    <string name="menu_backup_one">Cadangkan sesi login</string>
+    <string name="menu_restore_one">Pulihkan sesi dari file</string>
     <string name="menu_logout">Keluar (hapus login)</string>
     <string name="menu_delete">Hapus akun</string>
     <string name="rename_title">Ganti nama akun</string>
@@ -171,6 +191,12 @@
     <string name="no_app_for_link">Tidak ada aplikasi untuk membuka tautan ini.</string>
     <string name="download_started">Mengunduh %1$s…</string>
     <string name="download_failed">Unduhan tidak bisa dimulai.</string>
+    <string name="download_preparing">Menyiapkan unduhan…</string>
+    <string name="download_saved">Tersimpan di Download/%1$s</string>
+    <string name="download_failed_reason">Unduhan gagal: %1$s</string>
+    <string name="download_need_permission">Izinkan akses penyimpanan, lalu ketuk unduh lagi.</string>
+    <string name="image_save">Simpan gambar</string>
+    <string name="image_copy_link">Salin alamat gambar</string>
 
     <!-- Ruang Chat -->
     <string name="menu_chat">Ruang Chat (akun AI ngobrol bareng)</string>
@@ -215,6 +241,8 @@ Mode:
 
 Tulis @nama untuk bertanya ke peserta tertentu. Ketuk "Lanjutkan diskusi" agar mereka saling menanggapi lagi.
 
+Ketuk 📎 untuk melampirkan foto, PDF (dibaca per halaman, maks 5) atau file teks. Gambar hanya terbaca oleh bot API dengan model yang mendukung gambar. Ketuk "Ubah" di pesanmu untuk mengubah dan mengirim ulang. Bot API otomatis mencoba lagi hingga 3 kali jika koneksi putus atau server sibuk.
+
 Peserta WEB masih eksperimental: bergantung pada tampilan situs. Jika situs berubah, pesan bisa gagal terkirim atau jawabannya tidak terbaca. Ketuk "Lihat" untuk membuka halamannya. Maksimal 4 akun WEB sekaligus.\n\nAgar cepat: biarkan layar Ruang Chat tetap terbuka saat menunggu (jika aplikasi ditinggal atau layar mati, situs ikut melambat), dan pakai mode Serentak jika peserta tidak perlu saling menunggu. Gunakan sewajarnya sesuai aturan tiap situs.</string>
     <string name="chat_busy">Tunggu giliran selesai atau ketuk tombol stop dulu.</string>
     <string name="chat_web_limit">Maksimal %1$d akun WEB dalam Ruang Chat.</string>
@@ -222,6 +250,18 @@ Peserta WEB masih eksperimental: bergantung pada tampilan situs. Jika situs beru
     <string name="chat_empty_title">Obrolan bareng akun AI</string>
     <string name="chat_empty_text">Pilih peserta: akun AI yang sudah login (WEB) atau bot API. Kirim satu pesan, semua peserta menjawab dan bisa saling menanggapi.</string>
     <string name="chat_pick_members">Pilih peserta</string>
+    <string name="chat_attach">Lampirkan foto, PDF atau teks</string>
+    <string name="chat_attach_reading">Menyiapkan lampiran…</string>
+    <string name="chat_attach_limit">Maksimal %1$d lampiran per pesan.</string>
+    <string name="chat_images_api_only">Gambar hanya dikirim ke bot API (model yang bisa membaca gambar). Akun WEB menerima teksnya saja.</string>
+    <string name="chat_edit">Ubah</string>
+    <string name="chat_edit_title">Ubah &amp; kirim ulang</string>
+    <string name="chat_edit_note">Pesan ini dan semua jawaban sesudahnya diganti.</string>
+    <string name="chat_resend">Kirim ulang</string>
+    <string name="chat_instruction">Instruksi ruang</string>
+    <string name="chat_instruction_set">Instruksi ruang (aktif)</string>
+    <string name="chat_instruction_hint">contoh: Jawab singkat dalam poin-poin. Pakai bahasa santai.</string>
+    <string name="chat_instruction_note">Berlaku untuk semua peserta di Ruang Chat: ikut dikirim ke bot API sebagai instruksi sistem dan ke akun WEB di awal pesan.</string>
     <string name="mode_relay">Bergiliran</string>
     <string name="mode_relay_desc">satu per satu, saling menanggapi</string>
     <string name="mode_parallel">Serentak</string>
@@ -240,4 +280,54 @@ Peserta WEB masih eksperimental: bergantung pada tampilan situs. Jika situs beru
     <string name="bot_err_name">Isi nama.</string>
     <string name="bot_err_url">Alamat harus diawali https://</string>
     <string name="bot_err_model">Isi nama model.</string>
+    <string name="bot_fetch_models">Ambil daftar model</string>
+    <string name="bot_fetching">Mengambil daftar…</string>
+    <string name="bot_fetch_failed">Gagal mengambil daftar model: %1$s</string>
+    <string name="bot_search_model">Cari di %1$d model…</string>
+
+    <!-- Cadangan sesi -->
+    <string name="backup_title">Cadangan &amp; keamanan</string>
+    <string name="backup_export_all">Cadangkan sesi semua akun</string>
+    <string name="backup_export_one">Cadangkan sesi “%1$s”</string>
+    <string name="backup_import">Pulihkan sesi dari file</string>
+    <string name="backup_export_warning">File cadangan berisi sesi login (cookie). Siapa pun yang memegang file ini bisa masuk ke akunmu tanpa kata sandi. Simpan di tempat aman dan jangan kirim ke orang lain.</string>
+    <string name="backup_export_note">Kata sandi file opsional tapi disarankan; tanpa itu isi file bisa dibaca siapa saja. Kata sandi yang lupa tidak bisa dipulihkan. Sesi WhatsApp Web dan Telegram Web tidak tersimpan di cookie, jadi tidak ikut dicadangkan.</string>
+    <string name="backup_password_hint">Kata sandi file (opsional)</string>
+    <string name="backup_password_again">Ulangi kata sandi</string>
+    <string name="backup_password_mismatch">Kata sandi tidak sama.</string>
+    <string name="backup_password">Kata sandi</string>
+    <string name="backup_continue">Lanjut</string>
+    <string name="backup_open">Buka</string>
+    <string name="backup_restore">Pulihkan</string>
+    <string name="backup_nothing">Belum ada akun untuk dicadangkan.</string>
+    <string name="backup_no_cookies">Tidak ada sesi login yang bisa dicadangkan. Buka dan login akunnya dulu.</string>
+    <string name="backup_saved">Cadangan tersimpan: %1$d akun, %2$d cookie.</string>
+    <string name="backup_no_picker">Tidak ada aplikasi pengelola file di HP ini.</string>
+    <string name="backup_write_failed">Gagal menyimpan file: %1$s</string>
+    <string name="backup_read_failed">Gagal membaca file: %1$s</string>
+    <string name="backup_unknown_format">Format file tidak dikenali. Gunakan file cadangan Ruang Akun, ekspor JSON Cookie-Editor/EditThisCookie, atau cookies.txt.</string>
+    <string name="backup_locked_file">File dikunci kata sandi</string>
+    <string name="backup_pick_entry">Pilih sesi untuk “%1$s”</string>
+    <string name="backup_restore_all_msg">File berisi %1$d akun: %2$d sudah ada di HP ini (sesinya diganti), %3$d akan ditambahkan sebagai akun baru.</string>
+    <string name="backup_restored_all">%1$d akun dipulihkan.</string>
+    <string name="backup_skipped_limit">%1$d dilewati karena batas akun gratis.</string>
+    <string name="backup_need_account">Tambahkan akun dulu, lalu pulihkan sesinya.</string>
+    <string name="backup_choose_account">Pulihkan ke akun mana?</string>
+    <string name="backup_restore_to">Pulihkan ke “%1$s”?</string>
+    <string name="backup_restore_msg">%1$d cookie akan dipasang. Login yang sekarang ada di “%2$s” diganti dengan sesi dari file.</string>
+    <string name="backup_restored_one">%1$d cookie dipulihkan ke “%2$s”. Buka akunnya untuk memeriksa.</string>
+    <string name="backup_needs_webview">Fitur ini butuh Android System WebView versi baru. Perbarui lewat Play Store.</string>
+
+    <!-- Kunci aplikasi -->
+    <string name="lock_menu_on">Kunci aplikasi: AKTIF (ketuk untuk matikan)</string>
+    <string name="lock_menu_off">Kunci aplikasi: MATI (ketuk untuk nyalakan)</string>
+    <string name="lock_on">Kunci aplikasi aktif. Ruang Akun minta sidik jari, wajah atau PIN saat dibuka.</string>
+    <string name="lock_off">Kunci aplikasi dimatikan.</string>
+    <string name="lock_need_screen_lock">Atur kunci layar HP (PIN, pola, atau sidik jari) dulu di Pengaturan Android.</string>
+    <string name="lock_disabled_no_screen_lock">Kunci layar HP sudah tidak ada, jadi kunci aplikasi dimatikan.</string>
+    <string name="lock_title">Ruang Akun terkunci</string>
+    <string name="lock_text">Buka dengan sidik jari, wajah, atau PIN HP.</string>
+    <string name="lock_unlock">Buka kunci</string>
+    <string name="lock_prompt_title">Buka Ruang Akun</string>
+    <string name="lock_use_pin">Pakai PIN</string>
 </resources>

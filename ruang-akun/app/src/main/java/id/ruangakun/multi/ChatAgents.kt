@@ -34,11 +34,16 @@ abstract class ChatAgent(
 
 class ApiAgent(
     private val bot: Bot,
-    private val messages: List<Pair<String, String>>,
+    private val messages: List<ChatPrompt.Msg>,
+    /** Kunci file gambar → data URL base64 (dibaca di thread latar). */
+    private val imageData: (String) -> String?,
     onPartial: (String) -> Unit, onDone: (String) -> Unit, onError: (String) -> Unit,
 ) : ChatAgent(onPartial, onDone, onError) {
 
     @Volatile private var conn: HttpURLConnection? = null
+
+    /** Galat yang layak dicoba lagi: jaringan putus, limit sesaat, server sibuk. */
+    private class Transient(message: String) : Exception(message)
 
     override fun start() { Thread(::run, "ruang-chat-api").start() }
 
@@ -48,34 +53,75 @@ class ApiAgent(
     }
 
     private fun run() {
-        try {
-            val c = URL(ChatPrompt.endpoint(bot.baseUrl)).openConnection() as HttpURLConnection
-            conn = c
-            c.connectTimeout = 20_000
-            c.readTimeout = 120_000
-            c.requestMethod = "POST"
-            c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json")
-            c.setRequestProperty("Accept", "text/event-stream, application/json")
-            if (bot.apiKey.isNotBlank()) c.setRequestProperty("Authorization", "Bearer " + bot.apiKey.trim())
-            val body = JSONObject()
-                .put("model", bot.model.trim())
-                .put("stream", true)
-                .put("messages", JSONArray().apply {
-                    messages.forEach { (role, content) -> put(JSONObject().put("role", role).put("content", content)) }
-                })
-            c.outputStream.use { it.write(body.toString().toByteArray()) }
-
-            val code = c.responseCode
-            if (code !in 200..299) {
-                val err = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val msg = ChatPrompt.errorMessage(err) ?: err.take(200)
-                fail(friendlyHttp(code, msg))
+        val body = requestBody()
+        var attempt = 1
+        while (!cancelled) {
+            try {
+                once(body)
                 return
+            } catch (e: Transient) {
+                if (attempt > RETRIES) { fail(e.message.orEmpty()); return }
+                partial("⟳ " + e.message + " — mencoba lagi ($attempt/$RETRIES)…")
+                try { Thread.sleep(1500L shl (attempt - 1)) } catch (_: InterruptedException) { return }
+                attempt++
+            } catch (e: Exception) {
+                if (!cancelled) fail(friendlyError(e))
+                return
+            } finally {
+                runCatching { conn?.disconnect() }
             }
-            val sb = StringBuilder()
-            var lastPush = 0L
-            var sawData = false
+        }
+    }
+
+    private fun requestBody(): String = JSONObject()
+        .put("model", bot.model.trim())
+        .put("stream", true)
+        .put("messages", JSONArray().apply {
+            for (m in messages) {
+                val pics = m.images.mapNotNull(imageData)
+                val content: Any = if (pics.isEmpty()) m.text else JSONArray().apply {
+                    put(JSONObject().put("type", "text").put("text", m.text))
+                    pics.forEach { put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", it))) }
+                }
+                put(JSONObject().put("role", m.role).put("content", content))
+            }
+        }).toString()
+
+    /** Satu percobaan. Melempar [Transient] jika boleh diulang dan belum ada teks yang tampil. */
+    private fun once(body: String) {
+        val c = URL(ChatPrompt.endpoint(bot.baseUrl)).openConnection() as HttpURLConnection
+        conn = c
+        c.connectTimeout = 20_000
+        c.readTimeout = 120_000
+        c.requestMethod = "POST"
+        c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json")
+        c.setRequestProperty("Accept", "text/event-stream, application/json")
+        if (bot.apiKey.isNotBlank()) c.setRequestProperty("Authorization", "Bearer " + bot.apiKey.trim())
+        try {
+            c.outputStream.use { it.write(body.toByteArray()) }
+        } catch (e: IOException) {
+            if (cancelled) return
+            if (e is UnknownHostException || e.message.orEmpty().contains("Cleartext", true)) throw e
+            throw Transient(friendlyError(e))
+        }
+
+        val code = try { c.responseCode } catch (e: IOException) {
+            if (cancelled) return
+            if (e is UnknownHostException) throw e
+            throw Transient(friendlyError(e))
+        }
+        if (code !in 200..299) {
+            val err = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val msg = friendlyHttp(code, ChatPrompt.errorMessage(err) ?: err.take(200))
+            if (code == 408 || code == 429 || code >= 500) throw Transient(msg)
+            fail(msg)
+            return
+        }
+        val sb = StringBuilder()
+        var lastPush = 0L
+        var sawData = false
+        try {
             c.inputStream.bufferedReader().use { r ->
                 while (!cancelled) {
                     val line = r.readLine() ?: break
@@ -90,14 +136,15 @@ class ApiAgent(
                     }
                 }
             }
+        } catch (e: IOException) {
             if (cancelled) return
-            val text = if (sawData) sb.toString() else ChatPrompt.fullContent(sb.toString()) ?: ""
-            if (text.isBlank()) fail("Jawaban kosong. Periksa nama model.") else done(text.trim())
-        } catch (e: Exception) {
-            if (!cancelled) fail(friendlyError(e))
-        } finally {
-            runCatching { conn?.disconnect() }
+            // Putus di tengah jawaban: tampilkan yang sudah ada daripada mengulang dari nol.
+            if (sawData && sb.isNotBlank()) { done(sb.toString().trim() + "\n\n(terputus)"); return }
+            throw Transient(friendlyError(e))
         }
+        if (cancelled) return
+        val text = if (sawData) sb.toString() else ChatPrompt.fullContent(sb.toString()) ?: ""
+        if (text.isBlank()) fail("Jawaban kosong. Periksa nama model.") else done(text.trim())
     }
 
     private fun friendlyHttp(code: Int, msg: String): String = when (code) {
@@ -107,12 +154,37 @@ class ApiAgent(
         else -> "Galat API $code. $msg"
     }.trim()
 
-    private fun friendlyError(e: Exception): String = when {
-        e.message.orEmpty().contains("Cleartext", true) -> "Alamat API harus diawali https://"
-        e is UnknownHostException -> "Alamat API tidak ditemukan. Periksa Base URL dan koneksi."
-        e is SocketTimeoutException -> "API tidak menjawab (waktu habis)."
-        e is IOException -> "Gagal terhubung ke API: ${e.message}"
-        else -> "Galat: ${e.message ?: e.javaClass.simpleName}"
+    companion object {
+        /** Percobaan ulang otomatis untuk galat sementara. */
+        const val RETRIES = 3
+
+        fun friendlyError(e: Exception): String = when {
+            e.message.orEmpty().contains("Cleartext", true) -> "Alamat API harus diawali https://"
+            e is UnknownHostException -> "Alamat API tidak ditemukan. Periksa Base URL dan koneksi."
+            e is SocketTimeoutException -> "API tidak menjawab (waktu habis)."
+            e is IOException -> "Gagal terhubung ke API: ${e.message}"
+            else -> "Galat: ${e.message ?: e.javaClass.simpleName}"
+        }
+
+        /** Daftar model dari {base}/models. Dipanggil di thread latar. */
+        fun fetchModels(baseUrl: String, apiKey: String): Result<List<String>> = runCatching {
+            val c = URL(ChatPrompt.modelsEndpoint(baseUrl)).openConnection() as HttpURLConnection
+            try {
+                c.connectTimeout = 15_000
+                c.readTimeout = 30_000
+                if (apiKey.isNotBlank()) c.setRequestProperty("Authorization", "Bearer " + apiKey.trim())
+                val code = c.responseCode
+                if (code !in 200..299) {
+                    val err = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    throw IOException("HTTP $code. " + (ChatPrompt.errorMessage(err) ?: err.take(160)))
+                }
+                val list = ChatPrompt.parseModels(c.inputStream.bufferedReader().use { it.readText() })
+                if (list.isEmpty()) throw IOException("Penyedia tidak mengirim daftar model.")
+                list
+            } finally {
+                c.disconnect()
+            }
+        }
     }
 }
 

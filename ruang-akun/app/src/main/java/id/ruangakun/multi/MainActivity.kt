@@ -50,7 +50,6 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
-import android.webkit.HttpAuthHandler
 import androidx.webkit.ProfileStore
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
@@ -74,10 +73,15 @@ class MainActivity : Activity() {
     lateinit var proxy: ProxySettings
         private set
     internal val network by lazy { NetworkPanel(this) }
+    private val downloads by lazy { Downloads(this) }
+    private val backup by lazy { BackupPanel(this) }
+    internal lateinit var lock: AppLock
+        private set
     /** false selama pengaturan proxy belum diterapkan; halaman ditahan dulu supaya IP asli tidak bocor. */
     private var proxyReady = true
     private val pendingLoads = mutableListOf<() -> Unit>()
-    private val proxyAuthTries = HashMap<WebView, Int>()
+    /** Proxy lokal yang meneruskan lalu lintas WebView ke proxy pilihan (HTTP/SOCKS + login). */
+    private var tunnel: ProxyTunnel? = null
     private var multiProfile = false
     /** Akun yang sedang tampil di layar browser; null = layar daftar akun. */
     private var currentId: String? = null
@@ -140,6 +144,8 @@ class MainActivity : Activity() {
         root.addView(chatRoom.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(root)
         setupWindow()
+        lock = AppLock(this, root)
+        lock.onCreate()
 
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -166,15 +172,20 @@ class MainActivity : Activity() {
         proxyReady = false
         val done = Runnable {
             proxyReady = true
-            proxyAuthTries.clear()
             flushPendingLoads()
             onDone?.invoke()
         }
         val c = proxy.config
         val onMain = java.util.concurrent.Executor { handler.post(it) } // getMainExecutor baru ada di Android 9
+        val t = if (proxy.enabled && c != null) {
+            tunnel?.takeIf { it.requested == c } ?: runCatching { ProxyTunnel(c).start() }.getOrNull()
+        } else null
+        if (t !== tunnel) { tunnel?.stop(); tunnel = t }
         if (proxy.enabled && c != null) {
             // Tanpa jalur "direct": kalau proxy mati, halaman gagal dimuat, bukan diam-diam memakai IP asli.
-            val cfg = ProxyConfig.Builder().addProxyRule(c.rule).build()
+            // Jika proxy lokal gagal dibuka, arahkan ke port yang pasti menolak agar tidak ada yang bocor.
+            if (t == null) Toast.makeText(this, R.string.proxy_start_failed, Toast.LENGTH_LONG).show()
+            val cfg = ProxyConfig.Builder().addProxyRule(t?.url ?: "http://127.0.0.1:9").build()
             ProxyController.getInstance().setProxyOverride(cfg, onMain, done)
         } else {
             ProxyController.getInstance().clearProxyOverride(onMain, done)
@@ -202,22 +213,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Kirim username/password proxy saat proxy memintanya. true jika permintaan ini milik proxy. */
-    private fun handleProxyAuth(view: WebView, handler: HttpAuthHandler, host: String?): Boolean {
-        val c = proxy.config ?: return false
-        if (!proxy.enabled || !c.hasAuth || host == null) return false
-        if (!host.substringBefore(':').equals(c.host, ignoreCase = true)) return false
-        val tries = proxyAuthTries[view] ?: 0
-        if (tries >= 2) {
-            handler.cancel()
-            Toast.makeText(this, R.string.proxy_auth_failed, Toast.LENGTH_LONG).show()
-            return true
-        }
-        proxyAuthTries[view] = tries + 1
-        handler.proceed(c.user, c.pass)
-        return true
-    }
-
     /** Buka ipinfo.io lewat jalur yang sama dengan akun (proxy/VPN) lalu tampilkan IP & lokasinya. */
     fun checkIp(onResult: (String) -> Unit) {
         whenProxyReady {
@@ -232,9 +227,6 @@ class MainActivity : Activity() {
             }
             wv.settings.javaScriptEnabled = true
             wv.webViewClient = object : WebViewClient() {
-                override fun onReceivedHttpAuthRequest(view: WebView, h: HttpAuthHandler, host: String?, realm: String?) {
-                    if (!handleProxyAuth(view, h, host)) super.onReceivedHttpAuthRequest(view, h, host, realm)
-                }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                     if (request.isForMainFrame) finish(getString(R.string.net_ip_failed, error.description))
                 }
@@ -259,8 +251,19 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        lock.onStart()
+    }
+
+    override fun onStop() {
+        lock.onStop()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        lock.onResume()
         handler.removeCallbacks(hourlyCheck)
         handler.postDelayed(hourlyCheck, HOUR)
         refreshLicense()
@@ -279,8 +282,11 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         chatRoom.stop()
+        lock.onDestroy()
         webViews.values.forEach { it.destroy() }
         webViews.clear()
+        tunnel?.stop()
+        tunnel = null
         super.onDestroy()
     }
 
@@ -290,6 +296,7 @@ class MainActivity : Activity() {
     private fun handleBack() {
         val wv = currentId?.let { webViews[it] }
         when {
+            lock.locked -> moveTaskToBack(true)
             chatRoom.view.visibility == View.VISIBLE -> leaveChat()
             wv != null && wv.canGoBack() -> wv.goBack()
             currentId != null -> leaveBrowser()
@@ -301,6 +308,12 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (backup.onActivityResult(requestCode, resultCode, data)) return
+        if (chatRoom.onActivityResult(requestCode, resultCode, data)) return
+        if (requestCode == AppLock.REQ_UNLOCK) {
+            lock.onCredentialResult(resultCode == RESULT_OK)
+            return
+        }
         if (requestCode == REQ_FILE) {
             fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
             fileCallback = null
@@ -804,6 +817,7 @@ class MainActivity : Activity() {
         }
         items += listOf(
             getString(R.string.menu_vpn) to { network.showVpnDialog() },
+            getString(R.string.menu_backup) to { backup.showMenu() },
             getString(R.string.menu_copy_device) to { copy(license.deviceCode) },
             getString(R.string.menu_about) to {
                 AlertDialog.Builder(this)
@@ -897,6 +911,18 @@ class MainActivity : Activity() {
     }
 
     // ---------------------------------------------------------------- akun
+
+    internal val isMultiProfile get() = multiProfile
+
+    internal fun reloadAccount(id: String) { webViews[id]?.reload() }
+
+    /** Akun baru dari file cadangan; null jika batas akun gratis sudah tercapai. */
+    internal fun addAccountFromBackup(name: String, url: String, desktop: Boolean, color: Int): Account? {
+        if (!status.unlimited && store.accounts.size >= license.freeLimit) return null
+        return store.add(name.ifBlank { Sites.title(url) }, url, desktop).also { if (color != 0) it.color = color; store.save() }
+    }
+
+    internal fun onAccountsRestored() { if (currentId == null) renderHome() }
 
     internal fun isLocked(acc: Account): Boolean =
         !status.unlimited && store.accounts.indexOf(acc) >= license.freeLimit
@@ -1012,7 +1038,32 @@ class MainActivity : Activity() {
         wv.webViewClient = Client(acc)
         wv.webChromeClient = Chrome(acc)
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            download(acc, url, userAgent, contentDisposition, mimeType)
+            download(acc, wv, url, userAgent, contentDisposition, mimeType)
+        }
+        wv.addJavascriptInterface(downloads.bridge, Downloads.BRIDGE)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            runCatching { WebViewCompat.addDocumentStartJavaScript(wv, Downloads.NAME_HOOK, setOf("*")) }
+        }
+        // Tahan gambar → simpan. Banyak situs AI menampilkan hasil gambar tanpa tombol unduh.
+        wv.setOnLongClickListener {
+            val r = wv.hitTestResult
+            if (r.type != WebView.HitTestResult.IMAGE_TYPE && r.type != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
+                return@setOnLongClickListener false
+            }
+            val ask = { src: String ->
+                AlertDialog.Builder(this)
+                    .setItems(arrayOf(getString(R.string.image_save), getString(R.string.image_copy_link))) { _, w ->
+                        if (w == 0) download(acc, wv, src, wv.settings.userAgentString, null, null)
+                        else copy(src)
+                    }
+                    .show()
+                Unit
+            }
+            if (r.type == WebView.HitTestResult.IMAGE_TYPE) r.extra?.let(ask)
+            else wv.requestImageRef(Handler(Looper.getMainLooper()) { m ->
+                (m.data.getString("src") ?: r.extra)?.let(ask); true
+            }.obtainMessage())
+            true
         }
         webContainer.addView(wv, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         webViews[acc.id] = wv
@@ -1039,7 +1090,6 @@ class MainActivity : Activity() {
 
     private fun destroyWebView(acc: Account) {
         val wv = webViews.remove(acc.id) ?: return
-        proxyAuthTries.remove(wv)
         webContainer.removeView(wv)
         wv.stopLoading()
         wv.destroy()
@@ -1190,6 +1240,8 @@ class MainActivity : Activity() {
             },
         )
         if (multiProfile) {
+            items += getString(R.string.menu_backup_one) to { backup.export(listOf(acc)) }
+            items += getString(R.string.menu_restore_one) to { backup.pickImport(acc) }
             items += getString(R.string.menu_logout) to { confirmLogout(acc) }
             items += getString(R.string.menu_delete) to { confirmDelete(acc) }
         }
@@ -1308,10 +1360,18 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun download(acc: Account, url: String, ua: String, disposition: String?, mime: String?) {
-        if (!url.startsWith("http")) {
-            Toast.makeText(this, R.string.download_failed, Toast.LENGTH_SHORT).show()
-            return
+    private fun download(acc: Account, wv: WebView, url: String, ua: String, disposition: String?, mime: String?) {
+        val t = tunnel
+        when {
+            url.startsWith("blob:") -> return downloads.saveBlob(wv, url, mime)
+            url.startsWith("data:") -> return downloads.saveDataUrl(url, mime)
+            !url.startsWith("http") -> {
+                Toast.makeText(this, R.string.download_failed, Toast.LENGTH_SHORT).show()
+                return
+            }
+            // DownloadManager tidak memakai proxy aplikasi; saat proxy aktif unduh sendiri lewat proxy.
+            proxy.enabled && t != null -> return downloads.saveHttpViaProxy(url, ua, disposition, mime,
+                ProfileStore.getInstance().getProfile(acc.profileName)?.cookieManager?.getCookie(url), t.port)
         }
         try {
             val name = URLUtil.guessFileName(url, disposition, mime)
@@ -1357,9 +1417,6 @@ class MainActivity : Activity() {
             return true
         }
 
-        override fun onReceivedHttpAuthRequest(view: WebView, h: HttpAuthHandler, host: String?, realm: String?) {
-            if (!handleProxyAuth(view, h, host)) super.onReceivedHttpAuthRequest(view, h, host, realm)
-        }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             if (acc.id == currentId) progress.visibility = View.VISIBLE

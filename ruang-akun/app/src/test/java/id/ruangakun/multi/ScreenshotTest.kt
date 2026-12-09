@@ -95,7 +95,17 @@ class ScreenshotTest {
             msgs.put(JSONObject().put("id", id).put("author", author).put("name", name).put("color", color.toInt())
                 .put("text", text).put("time", now).put("state", state))
         }
+        // Lampiran foto + teks pada pesan pengguna.
+        val dir = File(RuntimeEnvironment.getApplication().filesDir, "chat_files").apply { mkdirs() }
+        val photo = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888).apply {
+            Canvas(this).apply { drawColor(0xFF0F766E.toInt()); drawCircle(320f, 240f, 150f, android.graphics.Paint().apply { color = 0xFFF59E0B.toInt() }) }
+        }
+        File(dir, "img_t.jpg").outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        File(dir, "txt_t.txt").writeText("Menu: kopi susu, americano")
         msg(1, "user", "Kamu", 0xFF0F766E, "Ide nama untuk toko kopi kecil di Bandung? Saling kasih masukan ya.")
+        msgs.getJSONObject(0).put("att", JSONArray()
+            .put(JSONObject().put("kind", "IMAGE").put("name", "etalase.jpg").put("file", "img_t.jpg"))
+            .put(JSONObject().put("kind", "TEXT").put("name", "menu.txt").put("file", "txt_t.txt")))
         msg(2, "acc:a1", "Muse - b3", 0xFF0D9488, "Coba \"Seduh Lembang\": dekat dengan suasana sejuk Bandung dan mudah diingat.")
         msg(3, "bot:k1", "Analis", 0xFF7C3AED, "Setuju dengan Muse - b3 soal nuansa lokal. Tapi \"Lembang\" bisa membatasi jika nanti buka cabang. Alternatif: \"Seduh Priangan\".")
         msg(4, "acc:a2", "Muse - tj", 0xFF0284C7, "", "PENDING")
@@ -108,5 +118,31 @@ class ScreenshotTest {
         act.showChat()
         ShadowLooper.idleMainLooper()
         save(act.window.decorView, "5-ruang-chat")
+    }
+
+    @Test
+    fun lockAndBackup() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("lock", Context.MODE_PRIVATE).edit()
+            .putBoolean("enabled", true).commit()
+        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        ShadowLooper.idleMainLooper()
+        save(act.window.decorView, "6-kunci")
+    }
+
+    @Test
+    fun proxyProfiles() {
+        val profiles = JSONArray()
+            .put(JSONObject().put("id", "p1").put("name", "Proxy SG").put("host", "gate.example.net").put("port", 1080)
+                .put("user", "res-sg").put("pass", "x").put("type", "SOCKS5"))
+            .put(JSONObject().put("id", "p2").put("name", "Proxy ID").put("host", "203.0.113.7").put("port", 3128)
+                .put("user", "").put("pass", "").put("type", "HTTP"))
+            .put(JSONObject().put("id", "p3").put("name", "Proxy baru").put("host", "198.51.100.2").put("port", 9000)
+                .put("user", "a").put("pass", "b").put("type", "AUTO"))
+        RuntimeEnvironment.getApplication().getSharedPreferences("proxy", Context.MODE_PRIVATE).edit()
+            .putString("profiles", profiles.toString()).putString("active", "p1").putBoolean("enabled", true).commit()
+        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        act.network.showProxyDialog()
+        ShadowLooper.idleMainLooper()
+        save(ShadowDialog.getLatestDialog().window!!.decorView, "7-proxy-profil")
     }
 }

@@ -2,7 +2,7 @@
 
 Satu aplikasi untuk banyak akun. Tiap akun memakai **profil WebView terpisah**, jadi cookie dan login-nya tidak saling tercampur.
 
-APK siap pasang: [`rilis/RuangAkun-1.3.1.apk`](rilis/RuangAkun-1.3.1.apk). Butuh Android 8.0+ dan Android System WebView versi baru.
+APK siap pasang: [`rilis/RuangAkun-1.4.0.apk`](rilis/RuangAkun-1.4.0.apk). Butuh Android 8.0+ dan Android System WebView versi baru.
 
 Ada juga versi Windows (installer .exe) di folder [`windows/`](windows/README.md).
 
@@ -10,7 +10,7 @@ Ada juga versi Windows (installer .exe) di folder [`windows/`](windows/README.md
 
 <img src="docs/tampilan-beranda.png" width="280" alt="Layar daftar akun"> <img src="docs/tampilan-premium.png" width="280" alt="Layar Premium">
 <img src="docs/tampilan-proxy.png" width="280" alt="Pengaturan proxy"> <img src="docs/tampilan-vpn.png" width="280" alt="VPN dan cek IP">
-<img src="docs/tampilan-ruang-chat.png" width="280" alt="Ruang Chat">
+<img src="docs/tampilan-ruang-chat.png" width="280" alt="Ruang Chat"> <img src="docs/tampilan-kunci.png" width="280" alt="Kunci aplikasi">
 
 ## Fitur
 
@@ -20,10 +20,22 @@ Ada juga versi Windows (installer .exe) di folder [`windows/`](windows/README.md
 - **Layar browser**: tombol kembali ke daftar, nama akun (ketuk untuk pindah akun cepat), halaman awal, dan muat ulang.
 - Tiap akun bisa membuka situs apa saja: preset AI (Muse AI, Meta AI, ChatGPT, Gemini, Claude, Perplexity, Copilot),
   media sosial (Instagram, Facebook, Threads, TikTok, X, YouTube, WhatsApp Web, Telegram Web), toko online, atau URL sendiri.
-- Menu akun: favorit, ganti nama, ganti situs, ganti warna, mode desktop, keluar (hapus login saja), hapus akun.
-- **Proxy** (menu ☰ → Pengaturan proxy): proxy HTTP dengan username/password untuk semua akun. Bisa ditempel langsung
-  dari format penjual (`host:port:user:pass`, `user:pass@host:port`). Proxy bisa dinyalakan/dimatikan dari menu.
-  Saat proxy aktif, halaman ditahan sampai proxy siap dan tidak ada jalur langsung, jadi IP asli tidak bocor.
+- Menu akun: favorit, ganti nama, ganti situs, ganti warna, mode desktop, cadangkan/pulihkan sesi, keluar (hapus login saja), hapus akun.
+- **Proxy** (menu ☰ → Pengaturan proxy): **HTTP, SOCKS5 dan SOCKS4**, dengan atau tanpa username/password, untuk semua akun.
+  - Simpan banyak proxy dan pilih yang aktif. Jenis bisa **Otomatis** (dideteksi: HTTP → SOCKS5 → SOCKS4).
+  - Tempel dari format penjual: `host:port:user:pass`, `user:pass@host:port`, `socks5://user:pass@host:port`,
+    JSON, teks berlabel `Host: … Port: …`, atau banyak baris sekaligus.
+  - **Diagnosa** langkah demi langkah: DNS, koneksi ke proxy, jenis, login, HTTPS, lalu IP publik (ipwho.is / ipinfo.io).
+  - **Tes kecepatan**: waktu respons, unduh dan unggah lewat proxy (speed.cloudflare.com).
+  - Cara kerja: WebView memakai proxy kecil di HP (`127.0.0.1`, `ProxyTunnel.kt`) yang meneruskan semua lalu lintas
+    ke proxy pilihan beserta loginnya. Tidak ada jalur langsung: jika proxy mati, halaman gagal dimuat, IP asli tidak bocor.
+    Unduhan file saat proxy aktif juga lewat proxy.
+- **Unduhan gambar AI**: gambar `blob:` dan `data:` dari situs AI tersimpan ke `Download/Ruang Akun`.
+  Tahan gambar di halaman mana pun → **Simpan gambar**.
+- **Cadangan sesi** (menu ☰ → Cadangan & kunci aplikasi, atau menu akun): ekspor/impor sesi login (cookie) per akun atau semua akun,
+  opsional dikunci kata sandi (AES-GCM). Impor juga menerima JSON Cookie-Editor/EditThisCookie dan `cookies.txt`.
+  File cadangan setara kata sandi; sesi WhatsApp Web dan Telegram Web tidak tersimpan di cookie sehingga tidak ikut.
+- **Kunci aplikasi**: sidik jari, wajah, atau PIN HP saat aplikasi dibuka dan setelah 1 menit di latar.
 - **VPN & cek IP** (menu ☰): status VPN HP dan proxy, cek IP/lokasi yang terlihat oleh situs (lewat ipinfo.io),
   dan tombol pintas ke aplikasi VPN yang terpasang (misalnya Ninja VPN).
 - **Ruang Chat** (kartu di beranda atau menu ☰): beberapa peserta dalam satu obrolan.
@@ -33,6 +45,9 @@ Ada juga versi Windows (installer .exe) di folder [`windows/`](windows/README.md
   - Peserta **API** = bot dengan API key sendiri (OpenAI, OpenRouter, Groq, Gemini, DeepSeek, atau API lain yang kompatibel OpenAI).
   - Mode **Bergiliran**, **Serentak**, dan **Tinjau**; `@nama` untuk bertanya ke peserta tertentu; tombol **Lanjutkan diskusi**
     agar peserta saling menanggapi lagi.
+  - **Lampiran** 📎: foto, PDF (dibaca per halaman, maks 5) dan file teks. Gambar dikirim ke bot API yang modelnya mendukung gambar.
+  - **Ubah & kirim ulang** pesan sendiri, **instruksi ruang** untuk semua peserta, **ambil daftar model** dari API,
+    dan bot API otomatis mencoba ulang hingga 3 kali saat koneksi putus atau server sibuk.
   - Pola mode, ringkasan konteks, dan sebagian selektor situs diadaptasi dari
     [multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager) (Apache-2.0).
 - Maksimal 5 akun tetap terbuka di latar; yang paling lama tidak dipakai ditutup otomatis agar HP tidak berat.
